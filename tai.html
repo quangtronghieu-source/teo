@@ -65,7 +65,7 @@
     </svg>
     <div>
       <h1>Tèo – Thử tai nghe</h1>
-      <p>Giai đoạn 2: Tèo nghe rồi hiện chữ, chưa trả lời</p>
+      <p>Giai đoạn 2: Tèo nghe rồi hiện chữ, chưa trả lời · bản 3</p>
     </div>
   </header>
 
@@ -105,6 +105,7 @@
     <button class="main big" id="btnStart">Bắt đầu nghe</button>
     <div class="meter"><div class="lvl" id="lvl"></div><div class="floor" id="floorMark"></div><div class="thr" id="thrMark"></div></div>
     <div class="state" id="state">Chưa bật micro</div>
+    <div class="hint" id="nums"></div>
     <div class="target" id="target"></div>
     <div class="live" id="live">…</div>
     <p class="hint">Thanh xám: tiếng ồn nền. Vạch vàng: phải to hơn mức này Tèo mới coi là có người nói.</p>
@@ -354,7 +355,7 @@
 
   let ctx = null, stream = null, node = null, src = null, running = false, wakeLock = null;
   let frameBuf = [], frameLen = 0, frameSize = 320;
-  let floorDb = -60, dbHist = [], lastFrameAt = 0, watchdog = null;
+  let floorDb = -60, dbHist = [], lastFrameAt = 0, watchdog = null, frameCount = 0, peakDb = -200, retried = false, plainMode = false, ctxInfo = '';
   let speaking = false, voicedRun = 0, silentRun = 0, voicedTotal = 0;
   let preroll = [], segment = [];
   let pending = 0;
@@ -380,8 +381,13 @@
       return;
     }
     const margin = Number($('sens').value);
-    const thr = Math.max(floorDb + margin, -55);
+    const thr = Math.max(floorDb + margin, -60);
     const voiced = db > thr;
+    frameCount++;
+    if (db > peakDb) peakDb = db;
+    if (frameCount % 10 === 0) { $('nums').textContent = 'Âm lượng ' + Math.round(db) + ' dB · cao nhất ' + Math.round(peakDb) + ' · nền ' + Math.round(floorDb) + ' · ngưỡng ' + Math.round(thr) + ' · ' + ctxInfo; }
+    // Micro gần như câm suốt 4 giây đầu → thử lại cách khác
+    if (frameCount === 200 && peakDb < -85 && !retried) { retried = true; restartPlain(); return; }
 
     // Thanh đo: -80 dB → 0%, -10 dB → 100%
     const pct = v => Math.max(0, Math.min(100, (v + 80) / 70 * 100));
@@ -494,9 +500,10 @@
   async function start() {
     if (!store.get('geminiKey', '')) { setState('Chưa có khóa Gemini, dán khóa ở mục 1 trước'); return; }
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: $('ns').checked, autoGainControl: true, channelCount: 1 } });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: plainMode ? false : $('ns').checked, autoGainControl: true, channelCount: 1 } });
     } catch (e) { setState(e.name === 'NotAllowedError' ? 'Chrome đang chặn micro. Bấm biểu tượng bên trái thanh địa chỉ → Quyền → Micrô → Cho phép, rồi tải lại trang.' : 'Không mở được micro: ' + e.name); return; }
-    try { ctx = new AudioContext({ sampleRate: TARGET_RATE }); } catch (e) { ctx = new AudioContext(); }
+    if (plainMode) ctx = new AudioContext();
+    else { try { ctx = new AudioContext({ sampleRate: TARGET_RATE }); } catch (e) { ctx = new AudioContext(); } }
     if (ctx.state === 'suspended') { try { await ctx.resume(); } catch (e) {} }
     frameSize = Math.round(ctx.sampleRate * FRAME_MS / 1000);
     src = ctx.createMediaStreamSource(stream);
@@ -511,6 +518,7 @@
       node.onaudioprocess = ev => onSamples(new Float32Array(ev.inputBuffer.getChannelData(0)));
       src.connect(node); node.connect(ctx.destination);
     }
+    frameCount = 0; peakDb = -200; ctxInfo = Math.round(ctx.sampleRate / 1000) + ' kHz' + (node instanceof AudioWorkletNode ? '' : ' (cách cũ)') + (plainMode ? ' · chế độ dự phòng' : '');
     running = true; floorDb = -60; dbHist = []; speaking = false; preroll = []; segment = []; lastFrameAt = performance.now();
     clearInterval(watchdog);
     watchdog = setInterval(() => {
@@ -523,6 +531,13 @@
     $('btnStart').textContent = 'Dừng nghe'; $('btnStart').classList.remove('main'); $('btnStart').classList.add('stop');
     setState('Đang đo tiếng ồn nền, im lặng 2 giây nhé…');
     setTimeout(() => { if (running && !speaking) setState('Đang chờ tiếng nói…'); }, 2000);
+  }
+
+  async function restartPlain() {
+    stop();
+    plainMode = true;
+    setState('Micro thu được rất nhỏ, đang thử lại bằng cách khác…');
+    try { await start(); } catch (e) { setState('Lỗi khi bật nghe: ' + (e.message || e.name)); }
   }
 
   function stop() {
@@ -539,6 +554,7 @@
 
   $('btnStart').onclick = async () => {
     if (running) { stop(); return; }
+    retried = false; plainMode = false;
     setState('Đang mở micro…');
     try { await start(); }
     catch (e) { setState('Lỗi khi bật nghe: ' + (e && (e.name || e.message) || e)); try { stop(); } catch (x) {} setState('Lỗi khi bật nghe: ' + (e && (e.message || e.name) || e)); }
