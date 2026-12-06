@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tèo – Chọn giọng</title>
+<style>
+  :root { --bg:#000; --card:#141414; --line:#2a2a2a; --ink:#f2f2f2; --dim:#9a9a9a; --ok:#4cd07d; --bad:#ff6b6b; --warn:#ffc04d; --pick:#ffd1dc; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width:640px; margin:0 auto; padding:16px; }
+  header { display:flex; align-items:center; gap:14px; margin:8px 0 18px; }
+  header svg { width:64px; height:64px; flex:none; }
+  h1 { font-size:22px; margin:0; }
+  header p { margin:2px 0 0; color:var(--dim); font-size:14px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:14px; }
+  h2 { font-size:17px; margin:0 0 10px; }
+  button { font:inherit; font-size:16px; min-height:48px; padding:0 16px; border-radius:12px; border:1px solid #444; background:#222; color:var(--ink); margin:4px 6px 4px 0; }
+  button:active { background:#333; }
+  button.main { background:#f2f2f2; color:#000; border-color:#f2f2f2; font-weight:600; }
+  button:disabled { opacity:.5; }
+  input[type=password], input[type=text], textarea, select { width:100%; font:inherit; font-size:16px; background:#0b0b0b; color:var(--ink); border:1px solid var(--line); border-radius:10px; padding:10px; }
+  textarea { height:84px; resize:vertical; }
+  label { display:block; color:var(--dim); font-size:14px; margin:10px 0 4px; }
+  .hint { color:var(--dim); font-size:13px; margin:6px 0 0; }
+  .msg { margin-top:8px; font-size:15px; min-height:22px; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); } .warn { color:var(--warn); }
+  .row { display:flex; gap:8px; align-items:center; }
+  .row > * { flex:1; }
+  .voices { display:flex; flex-direction:column; gap:8px; }
+  .voice { display:flex; align-items:center; gap:10px; padding:8px 10px; border:1px solid var(--line); border-radius:12px; background:#0d0d0d; }
+  .voice.chosen { border-color:var(--pick); background:#1d1418; }
+  .voice .name { flex:1; }
+  .voice .name small { color:var(--dim); display:block; font-size:13px; }
+  .voice button { margin:0; min-height:44px; padding:0 12px; }
+  .star { background:none; border:0; font-size:24px; color:#555; min-width:44px; }
+  .star.on { color:var(--warn); }
+  .filters button { min-height:40px; font-size:14px; }
+  .filters button.on { background:#f2f2f2; color:#000; }
+  .chosenbox { font-size:18px; }
+  .chosenbox b { color:var(--pick); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <svg viewBox="0 0 100 100" aria-hidden="true">
+      <ellipse cx="50" cy="42" rx="34" ry="30" fill="#fff"/>
+      <path d="M36 70 Q50 64 64 70 L66 92 Q58 96 50 92 Q42 96 34 92 Z" fill="#fff"/>
+      <ellipse cx="37" cy="46" rx="8" ry="10" fill="#000"/>
+      <ellipse cx="63" cy="46" rx="8" ry="10" fill="#000"/>
+      <circle cx="39" cy="42" r="3" fill="#fff"/>
+      <circle cx="65" cy="42" r="3" fill="#fff"/>
+      <ellipse cx="50" cy="60" rx="6" ry="4" fill="#000"/>
+    </svg>
+    <div>
+      <h1>Tèo – Chọn giọng</h1>
+      <p>Giai đoạn 2: nghe thử các giọng Google Chirp 3 HD tiếng Việt</p>
+    </div>
+  </header>
+
+  <section>
+    <h2>1. Khóa giọng nói</h2>
+    <label for="key">Dán khóa Text-to-Speech (khóa thứ hai, bắt đầu bằng AIza...)</label>
+    <div class="row">
+      <input type="password" id="key" autocomplete="off" spellcheck="false" placeholder="AIza...">
+    </div>
+    <button class="main" id="btnKey">Lưu và tải danh sách giọng</button>
+    <button id="btnShowKey">Hiện / ẩn</button>
+    <div class="msg" id="keyMsg"></div>
+    <p class="hint">Khóa chỉ lưu trên máy này, không nằm trong code. Đây là khóa riêng cho giọng nói, khác khóa Gemini dùng ở trang nghe (tai.html).</p>
+  </section>
+
+  <section>
+    <h2>2. Câu nói thử</h2>
+    <label for="preset">Chọn câu có sẵn</label>
+    <select id="preset"></select>
+    <label for="text">Hoặc sửa câu ở đây</label>
+    <textarea id="text"></textarea>
+    <label for="rate">Tốc độ nói: <span id="rateVal">1.00</span></label>
+    <input type="range" id="rate" min="0.8" max="1.25" step="0.05" value="1" style="width:100%">
+  </section>
+
+  <section>
+    <h2>3. Nghe thử từng giọng</h2>
+    <div class="filters">
+      <button data-f="all" class="on">Tất cả</button>
+      <button data-f="FEMALE">Nữ</button>
+      <button data-f="MALE">Nam</button>
+      <button data-f="star">★ Đã đánh dấu</button>
+    </div>
+    <div class="msg" id="listMsg">Lưu khóa API để tải danh sách giọng.</div>
+    <div class="voices" id="voices"></div>
+    <p class="hint">Bấm ▶ để nghe. Bấm ☆ để đánh dấu giọng ưng ý, rồi lọc "Đã đánh dấu" để so sánh lại cho dễ.</p>
+  </section>
+
+  <section>
+    <h2>4. Giọng của Tèo</h2>
+    <div class="chosenbox" id="chosen">Chưa chọn</div>
+    <button id="btnPlayChosen">▶ Nghe câu chào bằng giọng này</button>
+    <div class="msg" id="usage"></div>
+    <p class="hint">Mỗi tháng Google cho 1 triệu ký tự miễn phí với giọng Chirp 3 HD. Con số trên chỉ đếm ký tự trang này đã gửi đi từ máy này.</p>
+  </section>
+</main>
+
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const store = {
+    get: (k, d) => { try { const v = localStorage.getItem('teo.' + k); return v === null ? d : v; } catch (e) { return d; } },
+    set: (k, v) => { try { localStorage.setItem('teo.' + k, v); } catch (e) {} }
+  };
+
+  const GREETING = 'Xanh SM xin chào! Em là Tèo, trợ lý riêng của anh Hiếu. Chuyến này anh chị cần gì cứ nói với em nhé!';
+  const PRESETS = [
+    ['Chào khách lên xe', GREETING],
+    ['Nhắc thắt dây an toàn', 'Anh chị nhớ thắt dây an toàn giúp em nha, cảm ơn anh chị nhiều!'],
+    ['Trò chuyện', 'Hôm nay trời Sài Gòn nóng quá ha. Anh chị đi làm hay đi chơi vậy ạ?'],
+    ['Nghe không rõ', 'Dạ em xin lỗi, em nghe chưa rõ lắm. Anh chị nói lại giúp em được không ạ?'],
+    ['Tạm biệt', 'Mình tới nơi rồi ạ. Anh chị nhớ kiểm tra đồ đạc trước khi xuống xe nha. Chúc anh chị một ngày thật vui!']
+  ];
+  PRESETS.forEach(([name], i) => { const o = document.createElement('option'); o.value = i; o.textContent = name; $('preset').appendChild(o); });
+  $('text').value = PRESETS[0][1];
+  $('preset').onchange = () => { $('text').value = PRESETS[$('preset').value][1]; };
+
+  $('rate').value = store.get('rate', '1');
+  const showRate = () => $('rateVal').textContent = Number($('rate').value).toFixed(2);
+  showRate();
+  $('rate').oninput = () => { showRate(); store.set('rate', $('rate').value); };
+
+  // ---- Khóa API
+  $('key').value = store.get('ttsKey', '');
+  $('btnShowKey').onclick = () => { $('key').type = $('key').type === 'password' ? 'text' : 'password'; };
+  $('btnKey').onclick = () => {
+    const k = $('key').value.trim();
+    if (!k) { $('keyMsg').className = 'msg bad'; $('keyMsg').textContent = 'Chưa dán khóa'; return; }
+    store.set('ttsKey', k);
+    $('keyMsg').className = 'msg ok'; $('keyMsg').textContent = 'Đã lưu khóa trên máy này';
+    loadVoices();
+  };
+
+  // Giải thích lỗi bằng tiếng Việt
+  function explain(status, body) {
+    const m = (body && body.error && body.error.message) || '';
+    if (status === 400 && /API key not valid/i.test(m)) return 'Khóa API không đúng. Kiểm tra đã dán đủ, không thừa khoảng trắng.';
+    if (status === 403 && /referer|referrer/i.test(m)) return 'Khóa đang chặn trang này. Kiểm tra mục "Giới hạn trang web" của khóa có địa chỉ quangtronghieu-source.github.io.';
+    if (status === 403 && /(disabled|not been used)/i.test(m)) return 'Dịch vụ Text-to-Speech chưa bật trong dự án Google Cloud. Làm lại bước "Bật Text-to-Speech" trong hướng dẫn, đợi 2–3 phút rồi thử lại.';
+    if (status === 403 && /billing/i.test(m)) return 'Dự án chưa gắn tài khoản thanh toán (Text-to-Speech bắt buộc có).';
+    if (status === 403 && /blocked/i.test(m)) return 'Khóa chưa được phép dùng Text-to-Speech. Vào chỗ sửa khóa, mục "Giới hạn API", tick thêm Cloud Text-to-Speech API.';
+    if (status === 429) return 'Gửi quá nhiều trong thời gian ngắn, đợi một chút rồi thử lại.';
+    if (status === 0) return 'Không kết nối được. Kiểm tra wifi từ máy chính.';
+    return 'Lỗi ' + status + ': ' + m;
+  }
+
+  async function api(path, opts) {
+    const key = store.get('ttsKey', '');
+    if (!key) throw { msg: 'Chưa có khóa API' };
+    let res;
+    try { res = await fetch('https://texttospeech.googleapis.com/v1/' + path + (path.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(key), opts); }
+    catch (e) { throw { msg: explain(0) }; }
+    let body = null; try { body = await res.json(); } catch (e) {}
+    if (!res.ok) throw { msg: explain(res.status, body), status: res.status, body };
+    return body;
+  }
+
+  // ---- Danh sách giọng
+  let voices = [];
+  let filter = 'all';
+  let stars = new Set(JSON.parse(store.get('voiceStars', '[]')));
+  let chosen = store.get('voice', '');
+  const shortName = n => n.replace(/^vi-VN-Chirp3-HD-/, '');
+  const genderVi = g => g === 'FEMALE' ? 'nữ' : g === 'MALE' ? 'nam' : '';
+
+  async function loadVoices() {
+    $('listMsg').className = 'msg'; $('listMsg').textContent = 'Đang tải danh sách giọng...';
+    try {
+      const data = await api('voices?languageCode=vi-VN');
+      voices = (data.voices || []).filter(v => /Chirp3-HD/.test(v.name)).sort((a, b) => a.name.localeCompare(b.name));
+      if (!voices.length) { $('listMsg').className = 'msg warn'; $('listMsg').textContent = 'Không thấy giọng Chirp 3 HD tiếng Việt nào.'; return; }
+      $('listMsg').className = 'msg ok';
+      $('listMsg').textContent = 'Có ' + voices.length + ' giọng (' + voices.filter(v => v.ssmlGender === 'FEMALE').length + ' nữ, ' + voices.filter(v => v.ssmlGender === 'MALE').length + ' nam).';
+      render();
+    } catch (e) { $('listMsg').className = 'msg bad'; $('listMsg').textContent = e.msg; }
+  }
+
+  function render() {
+    const list = voices.filter(v => filter === 'all' || (filter === 'star' ? stars.has(v.name) : v.ssmlGender === filter));
+    $('voices').innerHTML = '';
+    if (!list.length && voices.length) $('voices').innerHTML = '<div class="hint">Chưa có giọng nào trong mục này.</div>';
+    list.forEach(v => {
+      const el = document.createElement('div');
+      el.className = 'voice' + (v.name === chosen ? ' chosen' : '');
+      el.innerHTML = '<button class="star' + (stars.has(v.name) ? ' on' : '') + '" aria-label="Đánh dấu">' + (stars.has(v.name) ? '★' : '☆') + '</button>' +
+        '<div class="name">' + shortName(v.name) + '<small>' + genderVi(v.ssmlGender) + (v.name === chosen ? ' · giọng của Tèo' : '') + '</small></div>' +
+        '<button class="play">▶</button><button class="pick">Chọn</button>';
+      el.querySelector('.star').onclick = () => { stars.has(v.name) ? stars.delete(v.name) : stars.add(v.name); store.set('voiceStars', JSON.stringify([...stars])); render(); };
+      el.querySelector('.play').onclick = e => speak(v.name, $('text').value, e.currentTarget);
+      el.querySelector('.pick').onclick = () => { chosen = v.name; store.set('voice', chosen); showChosen(); render(); };
+      $('voices').appendChild(el);
+    });
+  }
+
+  document.querySelectorAll('.filters button').forEach(b => b.onclick = () => {
+    filter = b.dataset.f;
+    document.querySelectorAll('.filters button').forEach(x => x.classList.toggle('on', x === b));
+    render();
+  });
+
+  // ---- Đọc thử
+  const cache = new Map();
+  let current = null;
+  function monthKey() { const d = new Date(); return 'ttsChars.' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+  function showUsage() {
+    const n = Number(store.get(monthKey(), '0'));
+    $('usage').textContent = 'Tháng này trang đã gửi ' + n.toLocaleString('vi-VN') + ' / 1.000.000 ký tự miễn phí.';
+  }
+
+  async function speak(voice, text, btn) {
+    text = (text || '').trim();
+    if (!text) return;
+    if (current) { current.pause(); current = null; }
+    const rate = Number($('rate').value);
+    const id = voice + '|' + rate + '|' + text;
+    const old = btn ? btn.textContent : '';
+    try {
+      let src = cache.get(id);
+      if (!src) {
+        if (btn) { btn.disabled = true; btn.textContent = '…'; }
+        const body = (withRate) => JSON.stringify({
+          input: { text },
+          voice: { languageCode: 'vi-VN', name: voice },
+          audioConfig: Object.assign({ audioEncoding: 'MP3' }, withRate ? { speakingRate: rate } : {})
+        });
+        const t0 = performance.now();
+        let data;
+        try { data = await api('text:synthesize', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body(true) }); }
+        catch (e) {
+          if (e.status === 400 && rate !== 1) { data = await api('text:synthesize', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body(false) }); $('listMsg').className = 'msg warn'; $('listMsg').textContent = 'Giọng này không chỉnh được tốc độ, đang đọc tốc độ thường.'; }
+          else throw e;
+        }
+        store.set(monthKey(), String(Number(store.get(monthKey(), '0')) + text.length));
+        showUsage();
+        src = 'data:audio/mp3;base64,' + data.audioContent;
+        cache.set(id, src);
+        $('listMsg').className = 'msg ok'; $('listMsg').textContent = shortName(voice) + ': tạo giọng mất ' + (Math.round(performance.now() - t0) / 1000).toFixed(1) + ' giây';
+      }
+      current = new Audio(src);
+      if (btn) { btn.disabled = false; btn.textContent = '■'; }
+      current.onended = current.onpause = () => { if (btn) btn.textContent = old || '▶'; };
+      await current.play();
+    } catch (e) {
+      if (btn) { btn.disabled = false; btn.textContent = old || '▶'; }
+      $('listMsg').className = 'msg bad'; $('listMsg').textContent = e.msg || String(e);
+    }
+  }
+
+  function showChosen() {
+    $('chosen').innerHTML = chosen ? 'Giọng của Tèo: <b>' + shortName(chosen) + '</b>, tốc độ ' + Number($('rate').value).toFixed(2) : 'Chưa chọn';
+  }
+  $('rate').addEventListener('change', showChosen);
+  $('btnPlayChosen').onclick = e => { if (chosen) speak(chosen, GREETING, e.currentTarget); };
+
+  showChosen(); showUsage();
+  if (store.get('ttsKey', '')) loadVoices();
+}
+</script>
+</body>
+</html>
