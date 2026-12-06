@@ -22,21 +22,58 @@
   #sub .heard { display:block; font-size:15px; color:var(--dim); margin-bottom:8px; min-height:20px; }
 
   /* Biểu cảm */
-  #face .eye { transition:transform .25s; transform-origin:center; transform-box:fill-box; }
-  #face .lid { opacity:0; }
-  #face .zzz, #face .dots, #face .q, #face .zip, #face .happyEyes { opacity:0; transition:opacity .3s; }
-  #face.idle .eyes { opacity:0; } #face.idle .lid, #face.idle .zzz { opacity:1; }
-  #face.listen .eye { transform:scale(1.12); }
-  #face.think .pupil { transform:translate(3px,-5px); } #face.think .dots { opacity:1; }
-  #face.happy .eyes { opacity:0; } #face.happy .happyEyes { opacity:1; }
-  #face.confused .q { opacity:1; } #face.confused .eyeL { transform:scale(.8); }
-  #face.mute .zip { opacity:1; } #face.mute .mouth { opacity:0; }
-  #face .pupil { transition:transform .3s; transform-box:fill-box; }
-  #face .body { animation:breathe 4s ease-in-out infinite; transform-origin:50% 90%; transform-box:fill-box; }
-  @keyframes breathe { 50% { transform:scale(1.015, .985); } }
-  #face .zzz { animation:float 2.4s ease-in-out infinite; }
-  @keyframes float { 50% { transform:translateY(-6px); } }
+  #face { overflow:visible; }
+  #face g, #face path, #face text, #face ellipse, #face circle { transform-box:fill-box; }
+  #face .closedEyes, #face .happyEyes, #face .mouthFlat, #face .mouthWavy, #face .mouthBig,
+  #face .zzz, #face .dots, #face .q, #face .sweat, #face .waves, #face .cheek { opacity:0; transition:opacity .25s; }
+  #face .eyes, #face .mouthOpen { transition:opacity .25s; }
+  #face .eye, #face .shine, #face .head, #face .armR, #face .armL { transition:transform .3s; transform-origin:center; }
+  #face .whole { animation:breathe 4s ease-in-out infinite; transform-origin:50% 100%; }
+  @keyframes breathe { 50% { transform:scale(1.012, .988); } }
+  #face.blink .eye { transform:scaleY(.1); transition:transform .07s; }
+  /* ngủ chờ khách */
+  #face.idle .eyes, #face.idle .mouthOpen { opacity:0; }
+  #face.idle .closedEyes, #face.idle .zzz, #face.idle .mouthFlat { opacity:1; }
+  #face.idle .zzz { animation:float 2.4s ease-in-out infinite; }
+  @keyframes float { 50% { transform:translateY(-8px); } }
+  /* chào */
+  #face.greet .eyes, #face.greet .mouthOpen { opacity:0; }
+  #face.greet .happyEyes, #face.greet .mouthBig, #face.greet .cheek { opacity:1; }
+  #face.greet .armR { transform-box:view-box; transform-origin:236px 326px; animation:wave .45s ease-in-out infinite alternate; }
+  @keyframes wave { from { transform:rotate(-10deg); } to { transform:rotate(-38deg); } }
+  /* nghe */
+  #face.listen .waves { opacity:1; animation:pulse 1.2s ease-in-out infinite; }
+  #face.listen .head { transform:rotate(-3deg); }
+  #face.listen .eye { transform:scale(1.06); }
+  @keyframes pulse { 50% { opacity:.3; } }
+  /* nghĩ */
+  #face.think .mouthOpen { opacity:0; } #face.think .mouthFlat, #face.think .dots { opacity:1; }
+  #face.think .eye { transform:translateY(-6px); } #face.think .shine { transform:translate(6px,-8px); }
+  #face.think .dots circle { animation:pulse 1s ease-in-out infinite; }
+  #face.think .dots circle:nth-child(2) { animation-delay:.2s; } #face.think .dots circle:nth-child(3) { animation-delay:.4s; }
+  /* vui */
+  #face.happy .eyes, #face.happy .mouthOpen { opacity:0; }
+  #face.happy .happyEyes, #face.happy .mouthBig, #face.happy .cheek { opacity:1; }
+  /* bối rối */
+  #face.confused .mouthOpen { opacity:0; }
+  #face.confused .q, #face.confused .sweat, #face.confused .mouthWavy { opacity:1; }
+  #face.confused .eyeL { transform:scale(.8); } #face.confused .head { transform:rotate(4deg); }
+  /* im lặng */
+  #face.mute .mouthOpen { opacity:0; } #face.mute .mouthFlat { opacity:1; }
+  #face.mute .eye { transform:scaleY(.5); }
+  /* đang nói: miệng mở ra khép lại */
+  #face.talking .mouthOpen { opacity:1 !important; animation:talk .2s ease-in-out infinite alternate; transform-origin:50% 0%; }
+  #face.talking .mouthBig, #face.talking .mouthFlat, #face.talking .mouthWavy { opacity:0 !important; }
+  @keyframes talk { from { transform:scaleY(.35); } to { transform:scale(1.15, 1.3); } }
 
+  /* Xoay ngang: mặt bên trái, chữ bên phải */
+  @media (orientation: landscape) {
+    #app { display:grid; grid-template-columns:46% 54%; grid-template-rows:auto 1fr; }
+    #top { grid-column:1 / 3; }
+    #faceWrap { grid-row:2; }
+    #face { width:auto; height:min(70vh, 44vw); }
+    #sub { grid-row:2; min-height:0; display:flex; flex-direction:column; justify-content:center; text-align:left; padding:0 28px 0 8px; font-size:clamp(20px, 3.6vw, 34px); }
+  }
   /* Màn bắt đầu và cài đặt */
   .sheet { position:fixed; inset:0; background:rgba(0,0,0,.92); display:flex; flex-direction:column; overflow:auto; padding:18px; z-index:5; }
   .sheet[hidden] { display:none; }
@@ -62,29 +99,37 @@
     <button id="gear" aria-label="Cài đặt">⚙</button>
   </div>
   <div id="faceWrap">
-    <svg id="face" class="idle" viewBox="0 0 200 200" aria-label="Tèo">
-      <g class="body">
-        <ellipse cx="100" cy="88" rx="70" ry="60" fill="#fff"/>
-        <path d="M70 140 Q100 128 130 140 L134 184 Q118 192 100 184 Q82 192 66 184 Z" fill="#fff"/>
-        <ellipse cx="58" cy="110" rx="10" ry="6" fill="var(--pink)" opacity=".8"/>
-        <ellipse cx="142" cy="110" rx="10" ry="6" fill="var(--pink)" opacity=".8"/>
-        <g class="eyes">
-          <g class="eye eyeL"><ellipse cx="72" cy="88" rx="15" ry="18" fill="#000"/><circle class="pupil" cx="76" cy="81" r="5.5" fill="#fff"/></g>
-          <g class="eye eyeR"><ellipse cx="128" cy="88" rx="15" ry="18" fill="#000"/><circle class="pupil" cx="132" cy="81" r="5.5" fill="#fff"/></g>
-        </g>
-        <g class="lid" stroke="#000" stroke-width="5" stroke-linecap="round" fill="none">
-          <path d="M58 92 Q72 100 86 92"/><path d="M114 92 Q128 100 142 92"/>
-        </g>
-        <g class="happyEyes" stroke="#000" stroke-width="6" stroke-linecap="round" fill="none">
-          <path d="M58 92 Q72 74 86 92"/><path d="M114 92 Q128 74 142 92"/>
-        </g>
-        <path class="mouth" id="mouth" d="M90 116 Q100 122 110 116" stroke="#000" stroke-width="5" stroke-linecap="round" fill="#000"/>
-        <g class="zip" stroke="#000" stroke-width="4" stroke-linecap="round"><path d="M86 118 H114"/><path d="M92 113 V123 M100 113 V123 M108 113 V123"/></g>
+    <svg id="face" class="idle" viewBox="0 0 380 460">
+  <g class="whole">
+    <g class="armL"><path d="M128 318 C108 330 80 346 68 358 C62 366 70 370 80 367 C100 361 118 350 132 340 Z" fill="#fff"/></g>
+    <g class="armR"><path d="M232 318 C252 330 280 346 292 358 C298 366 290 370 280 367 C260 361 242 350 228 340 Z" fill="#fff"/></g>
+    <path class="torso" d="M135 290 L225 290 C236 320 240 350 246 396 C248 410 252 420 258 424 C266 430 262 440 252 440 L214 440 C206 440 203 432 200 422 L196 404 C190 400 170 400 164 404 L160 422 C157 432 154 440 146 440 L108 440 C98 440 94 430 102 424 C108 420 112 410 114 396 C120 350 124 320 135 290 Z" fill="#fff"/>
+    <g class="head">
+      <ellipse cx="180" cy="152" rx="172" ry="148" fill="#fff"/>
+      <ellipse class="cheek" cx="62" cy="248" rx="20" ry="11" fill="#ffb3c6"/>
+      <ellipse class="cheek" cx="298" cy="248" rx="20" ry="11" fill="#ffb3c6"/>
+      <g class="eyes">
+        <g class="eye eyeL"><ellipse cx="95" cy="206" rx="34" ry="40" fill="#000"/><circle class="shine" cx="104" cy="188" r="12" fill="#fff"/></g>
+        <g class="eye eyeR"><ellipse cx="266" cy="206" rx="34" ry="40" fill="#000"/><circle class="shine" cx="275" cy="188" r="12" fill="#fff"/></g>
       </g>
-      <g class="zzz" fill="var(--dim)" font-size="18" font-weight="700"><text x="150" y="40">z</text><text x="164" y="26" font-size="13">z</text></g>
-      <g class="dots" fill="var(--dim)"><circle cx="150" cy="40" r="4"/><circle cx="163" cy="30" r="5"/><circle cx="178" cy="18" r="6"/></g>
-      <text class="q" x="150" y="44" fill="var(--warn)" font-size="34" font-weight="700">?</text>
-    </svg>
+      <g class="closedEyes" stroke="#000" stroke-width="9" stroke-linecap="round" fill="none">
+        <path d="M64 212 Q95 232 126 212"/><path d="M235 212 Q266 232 297 212"/>
+      </g>
+      <g class="happyEyes" stroke="#000" stroke-width="10" stroke-linecap="round" fill="none">
+        <path d="M64 216 Q95 178 126 216"/><path d="M235 216 Q266 178 297 216"/>
+      </g>
+      <g class="mouthOpen"><path id="mouthOuter" d="M154 240 Q180 234 206 240 Q204 262 180 268 Q156 262 154 240 Z" fill="#000"/><path id="mouthInner" d="M162 246 Q180 242 198 246 Q195 258 180 261 Q165 258 162 246 Z" fill="#fff"/></g>
+      <path class="mouthFlat" d="M164 250 H196" stroke="#000" stroke-width="7" stroke-linecap="round"/>
+      <path class="mouthWavy" d="M160 252 q7 -7 14 0 t14 0 t14 0" stroke="#000" stroke-width="6" stroke-linecap="round" fill="none"/>
+      <path class="mouthBig" d="M148 236 Q180 230 212 236 Q208 276 180 280 Q152 276 148 236 Z" fill="#000"/>
+    </g>
+  </g>
+  <g class="zzz" fill="#8a8a8a" font-weight="700" font-family="sans-serif"><text x="300" y="40" font-size="40">z</text><text x="335" y="12" font-size="28">z</text></g>
+  <g class="dots" fill="#8a8a8a"><circle cx="300" cy="44" r="8"/><circle cx="325" cy="26" r="10"/><circle cx="352" cy="6" r="12"/></g>
+  <text class="q" x="310" y="60" fill="#ffc04d" font-size="70" font-weight="700" font-family="sans-serif">?</text>
+  <path class="sweat" d="M330 120 q-12 20 0 28 q12 -8 0 -28 Z" fill="#7cc4ff"/>
+  <g class="waves" stroke="#8a8a8a" stroke-width="6" fill="none" stroke-linecap="round"><path d="M14 150 q-14 30 0 60"/><path d="M-6 136 q-20 44 0 88"/></g>
+</svg>
   </div>
   <div id="sub"><span class="heard" id="heard"></span><span id="say"></span></div>
 </div>
@@ -172,7 +217,12 @@
     if (m === 'mute') setFace('mute');
     if (m === 'trip') setFace('listen');
   }
-  function setFace(f) { $('face').setAttribute('class', f); }
+  let faceNow = 'idle', isTalking = false;
+  function setFace(f) { faceNow = f; $('face').setAttribute('class', f + (isTalking ? ' talking' : '')); }
+  setInterval(() => {
+    const el = $('face'); if (!/listen|think|mute|confused/.test(faceNow) || isTalking) return;
+    el.classList.add('blink'); setTimeout(() => el.classList.remove('blink'), 150);
+  }, 3800);
   function say(t) { $('say').textContent = t || ''; }
   function heard(t) { $('heard').textContent = $('showHeard').checked && t ? '🎧 ' + t : ''; }
 
@@ -234,17 +284,8 @@
 
   // ---------- Giọng nói
   const audioEl = new Audio();
-  let talking = false, mouthTimer = null;
-  function mouthAnim(on) {
-    clearInterval(mouthTimer);
-    const m = $('mouth');
-    if (!on) { m.setAttribute('d', 'M90 116 Q100 122 110 116'); return; }
-    let open = false;
-    mouthTimer = setInterval(() => {
-      open = !open;
-      m.setAttribute('d', open ? 'M88 114 Q100 132 112 114 Q100 120 88 114' : 'M90 116 Q100 124 110 116 Q100 119 90 116');
-    }, 160);
-  }
+  let talking = false;
+  function mouthAnim(on) { isTalking = on; setFace(faceNow); }
   function ttsCacheKey(text) { let h = 0; for (const c of voiceName() + voiceRate() + text) h = (h * 31 + c.charCodeAt(0)) | 0; return 'tts.' + h; }
   async function synth(text) {
     const key = store.get('ttsKey', '');
@@ -298,13 +339,13 @@
     history = []; tripStart = Date.now(); bump('trips');
     setMode('trip');
     loadWeather();
-    speak(LINES.intro, 'happy');
+    speak(LINES.intro, 'greet');
   }
   function endTrip() {
     const wasTrip = mode === 'trip' || mode === 'mute';
     setMode('wait');
     history = [];
-    if (wasTrip) speak(LINES.bye, 'happy').then(() => { if (mode === 'wait') setFace('idle'); });
+    if (wasTrip) speak(LINES.bye, 'greet').then(() => { if (mode === 'wait') setFace('idle'); });
   }
 
   // ---------- Não: một lần gọi vừa nghe vừa trả lời
