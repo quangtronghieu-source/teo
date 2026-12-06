@@ -65,7 +65,7 @@
     </svg>
     <div>
       <h1>Tèo – Thử tai nghe</h1>
-      <p>Giai đoạn 2: Tèo nghe rồi hiện chữ, chưa trả lời · bản 3</p>
+      <p>Giai đoạn 2: Tèo nghe rồi hiện chữ, chưa trả lời · bản 5</p>
     </div>
   </header>
 
@@ -86,7 +86,8 @@
       <label for="sens">Độ nhạy: <span id="sensVal"></span></label>
       <input type="range" id="sens" min="4" max="20" step="1" style="width:100%">
       <p class="hint">Kéo sang trái = nhạy hơn (bắt cả tiếng nhỏ, dễ bắt nhầm tiếng ồn). Kéo sang phải = chỉ bắt tiếng nói to rõ.</p>
-      <label class="check"><input type="checkbox" id="ns" checked> Lọc ồn của máy</label>
+      <label class="check"><input type="checkbox" id="ns"> Lọc ồn của máy (máy vivo nên để tắt)</label>
+      <label class="check"><input type="checkbox" id="agc"> Tự chỉnh âm lượng của máy (nên để tắt)</label>
     </details>
   </section>
 
@@ -145,12 +146,14 @@
   $('model').value = store.get('sttModel', 'gemini-3.1-flash-lite');
   if (!$('model').value) $('model').value = 'gemini-3.1-flash-lite';
   $('model').onchange = () => store.set('sttModel', $('model').value);
-  $('sens').value = store.get('sens', '10');
+  $('sens').value = store.get('sens', '15');
   const showSens = () => $('sensVal').textContent = $('sens').value;
   showSens();
   $('sens').oninput = () => { showSens(); store.set('sens', $('sens').value); };
-  $('ns').checked = store.get('noiseSup', '1') === '1';
+  $('ns').checked = store.get('noiseSup', '0') === '1';
   $('ns').onchange = () => store.set('noiseSup', $('ns').checked ? '1' : '0');
+  $('agc').checked = store.get('agc', '0') === '1';
+  $('agc').onchange = () => store.set('agc', $('agc').checked ? '1' : '0');
   $('cond').value = store.get('cond', $('cond').value);
   $('cond').onchange = () => store.set('cond', $('cond').value);
 
@@ -269,7 +272,7 @@
   }
 
   function buildReport() {
-    const lines = ['KẾT QUẢ THỬ TAI TÈO', 'Mô hình: ' + $('model').value + ' · độ nhạy ' + $('sens').value + ' · lọc ồn ' + ($('ns').checked ? 'bật' : 'tắt')];
+    const lines = ['KẾT QUẢ THỬ TAI TÈO', 'Mô hình: ' + $('model').value + ' · độ nhạy ' + $('sens').value + ' · lọc ồn ' + ($('ns').checked ? 'bật' : 'tắt') + ' · tự chỉnh âm lượng ' + ($('agc').checked ? 'bật' : 'tắt')];
     const groups = {};
     log.forEach(e => { (groups[e.cond] = groups[e.cond] || []).push(e); });
     Object.keys(groups).forEach(c => {
@@ -313,7 +316,8 @@
     if (status === 403 && /blocked/i.test(m)) return 'Khóa chưa được phép dùng Generative Language API (sửa mục Giới hạn API của khóa)';
     if (status === 404) return 'Không tìm thấy mô hình ' + $('model').value + ', chọn mô hình khác trong Tùy chỉnh thêm';
     if (status === 429) return /credit|billing|prepa/i.test(m) ? 'Hết tiền nạp trước, vào AI Studio nạp thêm' : 'Hết lượt tạm thời (gửi quá nhanh hoặc hết hạn mức), đợi một chút';
-    if (status === 0) return 'Mất mạng';
+    if (status === -1) return 'Gửi lên Gemini quá 25 giây không thấy trả lời';
+    if (status === 0) return 'Không gửi được lên Gemini (mất mạng hoặc bị chặn): ' + m.slice(0, 80);
     return 'Lỗi ' + status + ': ' + m.slice(0, 160);
   }
 
@@ -329,8 +333,10 @@
     const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + encodeURIComponent(key);
     const call = async useThinking => {
       let res;
-      try { res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: makeBody(useThinking) }); }
-      catch (e) { return { status: 0 }; }
+      const ac = new AbortController(); const to = setTimeout(() => ac.abort(), 25000);
+      try { res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: makeBody(useThinking), signal: ac.signal }); }
+      catch (e) { clearTimeout(to); return { status: e.name === 'AbortError' ? -1 : 0, body: { error: { message: String(e.message || e) } } }; }
+      clearTimeout(to);
       let body = null; try { body = await res.json(); } catch (e) {}
       return { status: res.status, ok: res.ok, body };
     };
@@ -372,7 +378,7 @@
     if (dbHist.length >= 20) {
       const s = dbHist.slice().sort((a, b) => a - b);
       const target = s[Math.floor(s.length * 0.1)];
-      floorDb = dbHist.length < 75 ? target : 0.9 * floorDb + 0.1 * target;
+      floorDb = dbHist.length < 75 ? target : 0.98 * floorDb + 0.02 * target;
       floorDb = Math.max(-90, Math.min(floorDb, -15));
     }
     if (dbHist.length < 75) { // 1,5 giây đầu: chỉ đo tiếng ồn, chưa nghe
@@ -470,6 +476,7 @@
     log.push(e); saveLog(); renderLog();
     pending++;
     setState('Đang chép lời… (' + pending + ')');
+    $('live').textContent = 'Đang gửi ' + (wav.size / 1024).toFixed(0) + ' KB lên Gemini…';
     const t0 = performance.now();
     try {
       const b64 = await blobToB64(wav);
@@ -500,7 +507,7 @@
   async function start() {
     if (!store.get('geminiKey', '')) { setState('Chưa có khóa Gemini, dán khóa ở mục 1 trước'); return; }
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: plainMode ? false : $('ns').checked, autoGainControl: true, channelCount: 1 } });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: plainMode ? false : $('ns').checked, autoGainControl: $('agc').checked, channelCount: 1 } });
     } catch (e) { setState(e.name === 'NotAllowedError' ? 'Chrome đang chặn micro. Bấm biểu tượng bên trái thanh địa chỉ → Quyền → Micrô → Cho phép, rồi tải lại trang.' : 'Không mở được micro: ' + e.name); return; }
     if (plainMode) ctx = new AudioContext();
     else { try { ctx = new AudioContext({ sampleRate: TARGET_RATE }); } catch (e) { ctx = new AudioContext(); } }
