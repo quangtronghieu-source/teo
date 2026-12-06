@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tèo – Kiểm tra máy</title>
+<style>
+  :root { --bg:#000; --card:#141414; --line:#2a2a2a; --ink:#f2f2f2; --dim:#9a9a9a; --ok:#4cd07d; --bad:#ff6b6b; --warn:#ffc04d; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width:640px; margin:0 auto; padding:16px; }
+  header { display:flex; align-items:center; gap:14px; margin:8px 0 18px; }
+  header svg { width:72px; height:72px; flex:none; }
+  h1 { font-size:22px; margin:0; }
+  header p { margin:2px 0 0; color:var(--dim); font-size:14px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:14px; }
+  h2 { font-size:17px; margin:0 0 10px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  td { padding:6px 0; border-bottom:1px solid var(--line); vertical-align:top; }
+  td:first-child { color:var(--dim); width:45%; padding-right:8px; }
+  tr:last-child td { border-bottom:0; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); } .warn { color:var(--warn); }
+  button { font:inherit; font-size:16px; min-height:48px; padding:0 16px; border-radius:12px; border:1px solid #444; background:#222; color:var(--ink); margin:4px 6px 4px 0; }
+  button:active { background:#333; }
+  button.main { background:#f2f2f2; color:#000; border-color:#f2f2f2; font-weight:600; }
+  video { width:100%; max-height:320px; background:#111; border-radius:10px; transform:scaleX(-1); display:none; margin-top:8px; }
+  .out { margin-top:8px; padding:10px; background:#0b0b0b; border:1px solid var(--line); border-radius:10px; min-height:44px; font-size:15px; white-space:pre-wrap; }
+  .hint { color:var(--dim); font-size:13px; margin:6px 0 0; }
+  textarea { width:100%; height:180px; background:#0b0b0b; color:var(--ink); border:1px solid var(--line); border-radius:10px; padding:10px; font:13px/1.4 ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <svg viewBox="0 0 100 100" aria-hidden="true">
+      <ellipse cx="50" cy="42" rx="34" ry="30" fill="#fff"/>
+      <path d="M36 70 Q50 64 64 70 L66 92 Q58 96 50 92 Q42 96 34 92 Z" fill="#fff"/>
+      <ellipse cx="37" cy="46" rx="8" ry="10" fill="#000"/>
+      <ellipse cx="63" cy="46" rx="8" ry="10" fill="#000"/>
+      <circle cx="39" cy="42" r="3" fill="#fff"/>
+      <circle cx="65" cy="42" r="3" fill="#fff"/>
+      <path d="M45 58 Q50 64 55 58 Z" fill="#000"/>
+    </svg>
+    <div>
+      <h1>Tèo – Kiểm tra máy</h1>
+      <p>Giai đoạn 0: xem máy phụ làm được những gì</p>
+    </div>
+  </header>
+
+  <section>
+    <h2>1. Thông tin máy</h2>
+    <table id="info"></table>
+  </section>
+
+  <section>
+    <h2>2. Giọng đọc tiếng Việt</h2>
+    <button class="main" id="btnSpeak">Cho Tèo nói thử</button>
+    <div class="out" id="speakOut">Chưa thử</div>
+    <p class="hint">Nếu không có giọng tiếng Việt: cài "Dịch vụ lời nói của Google" (Speech Services by Google) từ CH Play, rồi tải gói tiếng Việt.</p>
+  </section>
+
+  <section>
+    <h2>3. Nghe tiếng Việt</h2>
+    <button class="main" id="btnListen">Bắt đầu nghe</button>
+    <button id="btnStop">Dừng</button>
+    <div class="out" id="listenOut">Bấm "Bắt đầu nghe" rồi nói vài câu</div>
+    <p class="hint">Thử nói: "Anh ơi cho em xuống ở ngã tư phía trước". Cần có mạng.</p>
+  </section>
+
+  <section>
+    <h2>4. Camera trước</h2>
+    <button class="main" id="btnCam">Bật camera</button>
+    <button id="btnCamOff">Tắt</button>
+    <video id="video" playsinline muted></video>
+    <div class="out" id="camOut">Chưa thử</div>
+  </section>
+
+  <section>
+    <h2>5. Sức mạnh máy</h2>
+    <button class="main" id="btnPerf">Đo thử (5 giây)</button>
+    <div class="out" id="perfOut">Chưa đo</div>
+  </section>
+
+  <section>
+    <h2>6. Gửi kết quả cho Claude</h2>
+    <button class="main" id="btnCopy">Sao chép kết quả</button>
+    <textarea id="report" readonly></textarea>
+    <p class="hint">Sao chép rồi dán vào khung chat.</p>
+  </section>
+</main>
+
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const results = {};
+  const set = (key, val) => { results[key] = val; buildReport(); };
+
+  const ua = navigator.userAgent;
+  const android = (ua.match(/Android\s([\d.]+)/) || [])[1] || 'không rõ';
+  const chrome = (ua.match(/Chrome\/([\d.]+)/) || [])[1] || 'không rõ';
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  const info = [
+    ['Android', android],
+    ['Chrome', chrome],
+    ['RAM (trình duyệt báo)', navigator.deviceMemory ? navigator.deviceMemory + ' GB' : 'không rõ'],
+    ['Số nhân CPU', navigator.hardwareConcurrency || 'không rõ'],
+    ['Màn hình', screen.width + '×' + screen.height + ' (tỉ lệ ' + devicePixelRatio + ')'],
+    ['Kết nối bảo mật (HTTPS)', window.isSecureContext ? 'có' : 'KHÔNG'],
+    ['Camera / micro', navigator.mediaDevices && navigator.mediaDevices.getUserMedia ? 'có' : 'không'],
+    ['Nhận dạng giọng nói', SR ? 'có' : 'không'],
+    ['Đọc thành tiếng', 'speechSynthesis' in window ? 'có' : 'không'],
+    ['Giữ màn hình sáng', 'wakeLock' in navigator ? 'có' : 'không']
+  ];
+  const good = v => !/^(không|KHÔNG)/.test(String(v));
+  $('info').innerHTML = info.map(([k, v]) =>
+    '<tr><td>' + k + '</td><td class="' + (good(v) ? 'ok' : 'bad') + '">' + v + '</td></tr>').join('');
+  info.forEach(([k, v]) => results[k] = v);
+
+  // Giữ màn hình sáng
+  let lock = null;
+  const keepAwake = async () => { try { lock = await navigator.wakeLock.request('screen'); } catch (e) {} };
+  if ('wakeLock' in navigator) {
+    keepAwake();
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+  }
+
+  // 2. Giọng đọc
+  let voices = [];
+  const loadVoices = () => {
+    voices = speechSynthesis.getVoices();
+    const vi = voices.filter(v => v.lang && v.lang.toLowerCase().startsWith('vi'));
+    set('Giọng tiếng Việt', vi.length ? vi.map(v => v.name + (v.localService ? ' (offline)' : ' (online)')).join('; ') : 'không tìm thấy');
+  };
+  if ('speechSynthesis' in window) {
+    loadVoices();
+    speechSynthesis.onvoiceschanged = loadVoices;
+  }
+  $('btnSpeak').onclick = () => {
+    if (!('speechSynthesis' in window)) { $('speakOut').textContent = 'Máy không hỗ trợ đọc thành tiếng'; return; }
+    const u = new SpeechSynthesisUtterance('Xanh SM xin chào! Em là Tèo, trợ lý riêng của anh Hiếu. Chuyến này quý khách cần gì cứ nói với em nhé!');
+    u.lang = 'vi-VN';
+    const vi = voices.find(v => v.lang && v.lang.toLowerCase().startsWith('vi'));
+    if (vi) u.voice = vi;
+    u.rate = 1;
+    const t0 = performance.now();
+    u.onstart = () => { $('speakOut').textContent = 'Đang nói... (giọng: ' + (vi ? vi.name : 'mặc định') + ')'; set('Độ trễ bắt đầu nói', Math.round(performance.now() - t0) + ' ms'); };
+    u.onend = () => { $('speakOut').textContent = 'Nói xong. Anh nghe giọng thấy thế nào?'; set('Thử nói', 'chạy được'); };
+    u.onerror = e => { $('speakOut').textContent = 'Lỗi: ' + e.error; set('Thử nói', 'lỗi ' + e.error); };
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  };
+
+  // 3. Nghe
+  let rec = null, listening = false, finalText = '', heard = 0;
+  $('btnListen').onclick = () => {
+    if (!SR) { $('listenOut').textContent = 'Máy không hỗ trợ nhận dạng giọng nói'; return; }
+    rec = new SR();
+    rec.lang = 'vi-VN';
+    rec.continuous = true;
+    rec.interimResults = true;
+    finalText = ''; heard = 0; listening = true;
+    rec.onresult = e => {
+      let interim = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const r = e.results[i];
+        if (r.isFinal) { finalText += r[0].transcript + '\n'; heard++; }
+        else interim += r[0].transcript;
+      }
+      $('listenOut').textContent = finalText + (interim ? '… ' + interim : '');
+      set('Thử nghe', heard + ' câu nghe được. Câu cuối: ' + finalText.trim().split('\n').pop());
+    };
+    rec.onerror = e => { set('Lỗi nghe', e.error); if (e.error === 'not-allowed') { listening = false; $('listenOut').textContent = 'Chưa cho phép micro'; } };
+    rec.onend = () => { if (listening) { set('Tự ngắt nghe', 'có (đã tự bật lại)'); try { rec.start(); } catch (e) {} } };
+    try { rec.start(); $('listenOut').textContent = 'Đang nghe... anh nói đi'; } catch (e) { $('listenOut').textContent = 'Lỗi: ' + e.message; }
+  };
+  $('btnStop').onclick = () => { listening = false; if (rec) rec.stop(); };
+
+  // 4. Camera
+  let stream = null;
+  $('btnCam').onclick = async () => {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+      const v = $('video');
+      v.srcObject = stream; v.style.display = 'block'; await v.play();
+      const s = stream.getVideoTracks()[0].getSettings();
+      $('camOut').textContent = 'Camera chạy: ' + s.width + '×' + s.height + ', ' + Math.round(s.frameRate || 0) + ' khung/giây. Gắn máy dưới gương rồi xem có thấy cả ghế sau không.';
+      set('Camera', s.width + '×' + s.height + ' @ ' + Math.round(s.frameRate || 0) + 'fps');
+    } catch (e) { $('camOut').textContent = 'Lỗi: ' + e.name; set('Camera', 'lỗi ' + e.name); }
+  };
+  $('btnCamOff').onclick = () => { if (stream) stream.getTracks().forEach(t => t.stop()); $('video').style.display = 'none'; };
+
+  // 5. Đo sức mạnh: khung hình vẽ được mỗi giây + tính toán
+  $('btnPerf').onclick = () => {
+    $('perfOut').textContent = 'Đang đo...';
+    let frames = 0; const t0 = performance.now();
+    const loop = () => {
+      frames++;
+      let x = 0; for (let i = 0; i < 200000; i++) x += Math.sqrt(i);
+      if (performance.now() - t0 < 5000) requestAnimationFrame(loop);
+      else {
+        const fps = Math.round(frames / 5);
+        const c0 = performance.now(); let y = 0; for (let i = 0; i < 5e6; i++) y += Math.sin(i);
+        const ms = Math.round(performance.now() - c0);
+        $('perfOut').textContent = 'Khung hình khi có tải: ' + fps + '/giây\nBài tính 5 triệu phép: ' + ms + ' ms';
+        set('Khung hình khi có tải', fps + '/giây'); set('Bài tính', ms + ' ms');
+      }
+    };
+    requestAnimationFrame(loop);
+  };
+
+  // 6. Báo cáo
+  function buildReport() {
+    $('report').value = 'KẾT QUẢ KIỂM TRA MÁY PHỤ\n' + Object.entries(results).map(([k, v]) => '- ' + k + ': ' + v).join('\n');
+  }
+  buildReport();
+  $('btnCopy').onclick = async () => {
+    const t = $('report');
+    try { await navigator.clipboard.writeText(t.value); $('btnCopy').textContent = 'Đã sao chép'; }
+    catch (e) { t.select(); document.execCommand('copy'); $('btnCopy').textContent = 'Đã sao chép'; }
+  };
+}
+</script>
+</body>
+</html>
