@@ -96,7 +96,7 @@
 <body>
 <div id="app">
   <div id="top">
-    <div id="mode"><i></i><span id="modeText">Chưa bật</span></div>
+    <div id="mode"><i></i><span id="modeText">Chưa bật</span><small id="ver" style="opacity:.5;margin-left:6px"></small></div>
     <div><button id="fsBtn" aria-label="Toàn màn hình">⛶</button><button id="gear" aria-label="Cài đặt">⚙</button></div>
   </div>
   <div id="faceWrap">
@@ -166,6 +166,10 @@
     <p class="hint">Giọng: <span id="voiceInfo"></span>. Đổi giọng ở trang giong.html.</p>
   </div>
   <div class="card">
+    <h2>Nhật ký trạng thái</h2>
+    <div id="modeLog" class="hint" style="font-size:13px;max-height:220px;overflow:auto"></div>
+  </div>
+  <div class="card">
     <h2>Thông tin trên xe</h2>
     <textarea id="carInfo" rows="6" style="width:100%;font:inherit;font-size:15px;background:#0b0b0b;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px" placeholder="Mỗi dòng một ý, ví dụ:&#10;Nước suối để ở túi sau ghế phụ, khách cứ lấy uống miễn phí&#10;Có dây sạc type C và iPhone ở giữa hai ghế trước&#10;Xe có wifi tên ..., mật khẩu ..."></textarea>
     <button id="btnSaveCar">Lưu</button> <span id="carMsg" class="hint"></span>
@@ -173,9 +177,9 @@
   </div>
   <div class="card">
     <h2>Nghe</h2>
-    <label>Độ nhạy: <span id="sensVal"></span></label>
-    <input type="range" id="sens" min="4" max="20" step="1" style="width:100%">
-    <p class="hint">Số lớn = chỉ bắt tiếng to rõ (bớt bắt nhầm tiếng quạt, máy lạnh).</p>
+    <label>Độ nhạy: <span id="sensVal"></span> / 20</label>
+    <input type="range" id="sensUi" min="4" max="20" step="1" style="width:100%">
+    <div style="display:flex;justify-content:space-between" class="hint"><span>← bớt bắt nhầm tiếng ồn</span><span>nghe nhạy hơn →</span></div>
     <label>Mô hình</label>
     <select id="model">
       <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite (mặc định)</option>
@@ -200,6 +204,9 @@
     set: (k, v) => { try { localStorage.setItem('teo.' + k, v); } catch (e) {} }
   };
 
+  const VERSION = '4.3';
+  document.getElementById('ver').textContent = 'v' + VERSION;
+
   // ---------- Câu cố định
   const LINES = {
     intro: 'Em là Tèo, trợ lý riêng của anh Hiếu. Chuyến này anh chị cần gì cứ nói với em nhé!',
@@ -215,7 +222,18 @@
   let weather = '';
   let tripStart = 0;
 
-  function setMode(m) {
+  function logMode(from, to, why) {
+    let L = []; try { L = JSON.parse(store.get('modeLog', '[]')); } catch (e) {}
+    L.push({ t: Date.now(), from, to, why });
+    store.set('modeLog', JSON.stringify(L.slice(-40)));
+  }
+  const MODE_VI = { off: 'Chưa bật', wait: 'Chờ khách', trip: 'Đang chở khách', mute: 'Im lặng' };
+  function showModeLog() {
+    let L = []; try { L = JSON.parse(store.get('modeLog', '[]')); } catch (e) {}
+    $('modeLog').innerHTML = L.slice().reverse().map(x => new Date(x.t).toLocaleTimeString('vi-VN', { hour12: false }) + ' · ' + MODE_VI[x.from] + ' → <b>' + MODE_VI[x.to] + '</b> · ' + (x.why || '').replace(/</g, '&lt;')).join('<br>') || 'Chưa có';
+  }
+  function setMode(m, why) {
+    if (m !== mode) logMode(mode, m, why || '');
     mode = m;
     const el = $('mode');
     el.className = m === 'trip' ? 'trip' : m === 'mute' ? 'mute' : '';
@@ -255,9 +273,11 @@
   const voiceName = () => store.get('voice', 'vi-VN-Chirp3-HD-Achird');
   const voiceRate = () => Number(store.get('rate', '0.9'));
   $('voiceInfo').textContent = voiceName().replace('vi-VN-Chirp3-HD-', '') + ', tốc độ ' + voiceRate().toFixed(2);
-  $('sens').value = store.get('sens', '15');
-  const showSens = () => $('sensVal').textContent = $('sens').value; showSens();
-  $('sens').oninput = () => { showSens(); store.set('sens', $('sens').value); };
+  // Thanh hiển thị: số lớn = nhạy hơn. Bên trong vẫn lưu "khoảng cách so với tiếng ồn nền" (teo.sens, dùng chung với tai.html)
+  const margin = () => Number(store.get('sens', '15'));
+  $('sensUi').value = 24 - margin();
+  const showSens = () => $('sensVal').textContent = $('sensUi').value; showSens();
+  $('sensUi').oninput = () => { showSens(); store.set('sens', String(24 - Number($('sensUi').value))); };
   $('model').value = store.get('brainModel', 'gemini-3.1-flash-lite') ;
   if (!$('model').value) $('model').value = 'gemini-3.1-flash-lite';
   $('model').onchange = () => store.set('brainModel', $('model').value);
@@ -265,11 +285,11 @@
   $('showHeard').onchange = () => store.set('showHeard', $('showHeard').checked ? '1' : '0');
   $('carInfo').value = store.get('carInfo', '');
   $('btnSaveCar').onclick = () => { store.set('carInfo', $('carInfo').value.trim()); $('carMsg').textContent = 'Đã lưu'; };
-  $('gear').onclick = () => { showStats(); $('setSheet').hidden = false; };
+  $('gear').onclick = () => { showStats(); showModeLog(); $('setSheet').hidden = false; };
   $('btnClose').onclick = () => { $('setSheet').hidden = true; };
-  $('btnTrip').onclick = () => { $('setSheet').hidden = true; startTrip(); };
-  $('btnEnd').onclick = () => { $('setSheet').hidden = true; endTrip(); };
-  $('btnStop').onclick = () => { $('setSheet').hidden = true; stopEar(); setMode('off'); $('startSheet').hidden = false; };
+  $('btnTrip').onclick = () => { $('setSheet').hidden = true; startTrip('bấm nút Bắt đầu chuyến'); };
+  $('btnEnd').onclick = () => { $('setSheet').hidden = true; endTrip('bấm nút Kết thúc chuyến'); };
+  $('btnStop').onclick = () => { $('setSheet').hidden = true; stopEar(); setMode('off', 'bấm Tắt nghe'); $('startSheet').hidden = false; };
 
   function checkKeys() {
     const g = store.get('geminiKey', ''), t = store.get('ttsKey', '');
@@ -344,15 +364,15 @@
   async function warmLines() { for (const t of Object.values(LINES)) { try { await synth(t); } catch (e) { break; } } }
 
   // ---------- Chuyến
-  function startTrip() {
+  function startTrip(why) {
     history = []; tripStart = Date.now(); bump('trips');
-    setMode('trip');
+    setMode('trip', why);
     loadWeather();
     speak(LINES.intro, 'greet');
   }
-  function endTrip() {
+  function endTrip(why) {
     const wasTrip = mode === 'trip' || mode === 'mute';
-    setMode('wait');
+    setMode('wait', why);
     history = [];
     if (wasTrip) speak(LINES.bye, 'greet').then(() => { if (mode === 'wait') setFace('idle'); });
   }
@@ -435,11 +455,11 @@
   // Nhận lệnh từ chữ nghe được (bỏ dấu cho chắc)
   const plain = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
   function command(text) {
-    const t = plain(text);
-    if (/xanh\s*(s\s*\.?\s*m|em|sm)\b.*xin chao|xin chao.*xanh\s*s/.test(t)) return 'start';
-    if (/cam on quy khach/.test(t)) return 'end';
-    if (/teo\s*(oi\s*)?(im|yen lang|im lang)|im (di|nhe|nha)\s*teo/.test(t)) return 'mute';
-    if (/teo oi/.test(t)) return 'call';
+    const t = plain(text).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ');
+    if (/\b(xanh|sanh)\b/.test(t) && /\bxin chao\b/.test(t)) return 'start';
+    if (/\b(cam on|cam ơn)\b.{0,15}\bquy khach\b/.test(t)) return 'end';
+    if (/\bteo\b.{0,12}\b(im|yen lang|im lang)\b|\bim (di|nhe|nha|lang)\b.{0,8}\bteo\b/.test(t)) return 'mute';
+    if (/\bteo oi\b|\boi teo\b/.test(t)) return 'call';
     return null;
   }
 
@@ -461,11 +481,11 @@
         const text = (out.nghe || '').trim();
         heard(text);
         const cmd = command(text);
-        if (cmd === 'start') { startTrip(); continue; }
-        if (cmd === 'end') { endTrip(); continue; }
-        if (cmd === 'mute' && mode !== 'off') { if (mode === 'trip') { await speak(LINES.mute, 'binhthuong'); setMode('mute'); } continue; }
+        if (cmd === 'start') { startTrip('nghe: "' + text + '"'); continue; }
+        if (cmd === 'end') { endTrip('nghe: "' + text + '"'); continue; }
+        if (cmd === 'mute' && mode !== 'off') { if (mode === 'trip') { await speak(LINES.mute, 'binhthuong'); setMode('mute', 'nghe: "' + text + '"'); } continue; }
         if (mode === 'mute') {
-          if (cmd === 'call') { setMode('trip'); history.push({ role: 'user', parts: [{ text: 'Khách hoặc anh Hiếu nói: ' + text }] }); await reply(out.traLoi || LINES.unmute, out.camXuc); }
+          if (cmd === 'call') { setMode('trip', 'nghe: "' + text + '"'); history.push({ role: 'user', parts: [{ text: 'Khách hoặc anh Hiếu nói: ' + text }] }); await reply(out.traLoi || LINES.unmute, out.camXuc); }
           continue;
         }
         if (mode !== 'trip') { if (mode === 'wait') setFace('idle'); continue; }
@@ -508,7 +528,7 @@
       floorDb = Math.max(-90, Math.min(floorDb, -15));
     }
     if (dbHist.length < 75) return;
-    const thr = Math.max(floorDb + Number($('sens').value), -60);
+    const thr = Math.max(floorDb + margin(), -60);
     const voiced = db > thr;
     if (!speaking) {
       preroll.push(f); if (preroll.length > PREROLL_MS / FRAME_MS) preroll.shift();
@@ -603,7 +623,7 @@
     catch (e) { $('btnGo').textContent = 'Bắt đầu'; $('keyCheck').innerHTML += '<br><span class="bad">Không mở được micro: ' + e.name + '</span>'; return; }
     audioEl.src = 'data:audio/mp3;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4Ljc2LjEwMAAAAAAAAAAAAAAA'; audioEl.play().catch(() => {});
     $('startSheet').hidden = true; $('btnGo').textContent = 'Bắt đầu';
-    setMode('wait');
+    setMode('wait', 'mở trang, bấm Bắt đầu');
     say('Anh nói "Xanh SM xin chào" khi khách lên xe nha.');
     loadWeather();
     warmLines();
