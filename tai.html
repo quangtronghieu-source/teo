@@ -350,11 +350,11 @@
   // ---------- Âm thanh: micro → phát hiện tiếng nói → WAV
   const TARGET_RATE = 16000;
   const FRAME_MS = 20;
-  const PREROLL_MS = 400, HANG_MS = 800, START_MS = 120, MIN_VOICED_MS = 300, MAX_MS = 15000;
+  const PREROLL_MS = 400, HANG_MS = 800, START_MS = 120, MIN_VOICED_MS = 300, MAX_MS = 12000;
 
   let ctx = null, stream = null, node = null, src = null, running = false, wakeLock = null;
   let frameBuf = [], frameLen = 0, frameSize = 320;
-  let floorDb = -60;
+  let floorDb = -60, dbHist = [], lastFrameAt = 0, watchdog = null;
   let speaking = false, voicedRun = 0, silentRun = 0, voicedTotal = 0;
   let preroll = [], segment = [];
   let pending = 0;
@@ -364,15 +364,24 @@
   function onFrame(f) {
     let s = 0; for (let i = 0; i < f.length; i++) s += f[i] * f[i];
     const db = 10 * Math.log10(s / f.length + 1e-12);
+
+    // Tiếng ồn nền = mức thấp (10%) trong 5 giây gần nhất, cập nhật cả khi đang nói
+    lastFrameAt = performance.now();
+    dbHist.push(db); if (dbHist.length > 250) dbHist.shift();
+    if (dbHist.length >= 20) {
+      const s = dbHist.slice().sort((a, b) => a - b);
+      const target = s[Math.floor(s.length * 0.1)];
+      floorDb = dbHist.length < 75 ? target : 0.9 * floorDb + 0.1 * target;
+      floorDb = Math.max(-90, Math.min(floorDb, -15));
+    }
+    if (dbHist.length < 75) { // 1,5 giây đầu: chỉ đo tiếng ồn, chưa nghe
+      const pct0 = v => Math.max(0, Math.min(100, (v + 80) / 70 * 100));
+      $('lvl').style.width = pct0(db) + '%';
+      return;
+    }
     const margin = Number($('sens').value);
     const thr = Math.max(floorDb + margin, -55);
     const voiced = db > thr;
-
-    if (!speaking) {
-      if (db < floorDb) floorDb = 0.7 * floorDb + 0.3 * db;
-      else floorDb = 0.995 * floorDb + 0.005 * db;
-      floorDb = Math.max(-90, Math.min(floorDb, -15));
-    }
 
     // Thanh đo: -80 dB → 0%, -10 dB → 100%
     const pct = v => Math.max(0, Math.min(100, (v + 80) / 70 * 100));
@@ -394,6 +403,7 @@
       segment.push(f);
       if (voiced) { voicedTotal++; silentRun = 0; } else silentRun++;
       const dur = segment.length * FRAME_MS;
+      if (segment.length % 25 === 0) setState('Đang nghe… ' + Math.round(dur / 1000) + ' giây (tối đa ' + MAX_MS / 1000 + ')');
       if (silentRun * FRAME_MS >= HANG_MS || dur >= MAX_MS) {
         const seg = segment, vt = voicedTotal;
         speaking = false; segment = []; voicedRun = 0; silentRun = 0; voicedTotal = 0;
@@ -485,8 +495,9 @@
     if (!store.get('geminiKey', '')) { setState('Chưa có khóa Gemini, dán khóa ở mục 1 trước'); return; }
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: $('ns').checked, autoGainControl: true, channelCount: 1 } });
-    } catch (e) { setState('Không mở được micro: ' + e.name); return; }
+    } catch (e) { setState(e.name === 'NotAllowedError' ? 'Chrome đang chặn micro. Bấm biểu tượng bên trái thanh địa chỉ → Quyền → Micrô → Cho phép, rồi tải lại trang.' : 'Không mở được micro: ' + e.name); return; }
     try { ctx = new AudioContext({ sampleRate: TARGET_RATE }); } catch (e) { ctx = new AudioContext(); }
+    if (ctx.state === 'suspended') { try { await ctx.resume(); } catch (e) {} }
     frameSize = Math.round(ctx.sampleRate * FRAME_MS / 1000);
     src = ctx.createMediaStreamSource(stream);
     try {
@@ -500,15 +511,22 @@
       node.onaudioprocess = ev => onSamples(new Float32Array(ev.inputBuffer.getChannelData(0)));
       src.connect(node); node.connect(ctx.destination);
     }
-    running = true; floorDb = -60; speaking = false; preroll = []; segment = [];
+    running = true; floorDb = -60; dbHist = []; speaking = false; preroll = []; segment = []; lastFrameAt = performance.now();
+    clearInterval(watchdog);
+    watchdog = setInterval(() => {
+      if (running && performance.now() - lastFrameAt > 1500) {
+        setState('Micro ngừng gửi âm thanh, đang thử bật lại…');
+        if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
+      }
+    }, 1000);
     try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
     $('btnStart').textContent = 'Dừng nghe'; $('btnStart').classList.remove('main'); $('btnStart').classList.add('stop');
-    setState('Đang đo tiếng ồn nền 2 giây, chưa nói nhé…');
+    setState('Đang đo tiếng ồn nền, im lặng 2 giây nhé…');
     setTimeout(() => { if (running && !speaking) setState('Đang chờ tiếng nói…'); }, 2000);
   }
 
   function stop() {
-    running = false; speaking = false;
+    running = false; speaking = false; clearInterval(watchdog);
     try { src && src.disconnect(); node && node.disconnect(); } catch (e) {}
     if (stream) stream.getTracks().forEach(t => t.stop());
     if (ctx) ctx.close();
@@ -519,7 +537,12 @@
     setState('Đã dừng');
   }
 
-  $('btnStart').onclick = () => running ? stop() : start();
+  $('btnStart').onclick = async () => {
+    if (running) { stop(); return; }
+    setState('Đang mở micro…');
+    try { await start(); }
+    catch (e) { setState('Lỗi khi bật nghe: ' + (e && (e.name || e.message) || e)); try { stop(); } catch (x) {} setState('Lỗi khi bật nghe: ' + (e && (e.message || e.name) || e)); }
+  };
   document.addEventListener('visibilitychange', async () => {
     if (document.visibilityState === 'visible' && running) {
       try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
