@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Tèo</title>
+<style>
+  :root { --ink:#f2f2f2; --dim:#8a8a8a; --line:#2a2a2a; --pink:#ffb3c6; --ok:#4cd07d; --bad:#ff6b6b; --warn:#ffc04d; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; height:100%; background:#000; color:var(--ink); font:16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow:hidden; }
+  #app { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; transition:filter 1s; }
+  #app.night { filter:brightness(.55); }
+  #top { width:100%; display:flex; justify-content:space-between; align-items:center; padding:10px 14px; font-size:14px; color:var(--dim); }
+  #mode { display:flex; align-items:center; gap:8px; }
+  #mode i { width:10px; height:10px; border-radius:50%; background:#555; display:inline-block; }
+  #mode.trip i { background:var(--ok); } #mode.mute i { background:var(--warn); }
+  #gear { background:none; border:0; color:var(--dim); font-size:26px; padding:4px 8px; }
+  #faceWrap { flex:1; width:100%; display:flex; align-items:center; justify-content:center; min-height:0; }
+  #face { width:min(78vw, 52vh); height:auto; }
+  #sub { width:100%; min-height:30vh; padding:0 22px 26px; text-align:center; font-size:clamp(20px, 5.6vw, 30px); line-height:1.35; }
+  #sub .heard { display:block; font-size:15px; color:var(--dim); margin-bottom:8px; min-height:20px; }
+
+  /* Biểu cảm */
+  #face .eye { transition:transform .25s; transform-origin:center; transform-box:fill-box; }
+  #face .lid { opacity:0; }
+  #face .zzz, #face .dots, #face .q, #face .zip, #face .happyEyes { opacity:0; transition:opacity .3s; }
+  #face.idle .eyes { opacity:0; } #face.idle .lid, #face.idle .zzz { opacity:1; }
+  #face.listen .eye { transform:scale(1.12); }
+  #face.think .pupil { transform:translate(3px,-5px); } #face.think .dots { opacity:1; }
+  #face.happy .eyes { opacity:0; } #face.happy .happyEyes { opacity:1; }
+  #face.confused .q { opacity:1; } #face.confused .eyeL { transform:scale(.8); }
+  #face.mute .zip { opacity:1; } #face.mute .mouth { opacity:0; }
+  #face .pupil { transition:transform .3s; transform-box:fill-box; }
+  #face .body { animation:breathe 4s ease-in-out infinite; transform-origin:50% 90%; transform-box:fill-box; }
+  @keyframes breathe { 50% { transform:scale(1.015, .985); } }
+  #face .zzz { animation:float 2.4s ease-in-out infinite; }
+  @keyframes float { 50% { transform:translateY(-6px); } }
+
+  /* Màn bắt đầu và cài đặt */
+  .sheet { position:fixed; inset:0; background:rgba(0,0,0,.92); display:flex; flex-direction:column; overflow:auto; padding:18px; z-index:5; }
+  .sheet[hidden] { display:none; }
+  .card { background:#141414; border:1px solid var(--line); border-radius:14px; padding:14px; margin:0 auto 12px; width:100%; max-width:560px; }
+  h2 { font-size:17px; margin:0 0 8px; }
+  button { font:inherit; font-size:16px; min-height:48px; padding:0 16px; border-radius:12px; border:1px solid #444; background:#222; color:var(--ink); margin:4px 6px 4px 0; }
+  button.main { background:#f2f2f2; color:#000; border-color:#f2f2f2; font-weight:600; }
+  button.big { width:100%; min-height:64px; font-size:20px; }
+  input[type=password], select { width:100%; font:inherit; background:#0b0b0b; color:var(--ink); border:1px solid var(--line); border-radius:10px; padding:10px; }
+  label { display:block; color:var(--dim); font-size:14px; margin:10px 0 4px; }
+  .hint { color:var(--dim); font-size:13px; margin:6px 0 0; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); } .warn { color:var(--warn); }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  td { padding:5px 0; border-bottom:1px solid var(--line); } td:last-child { text-align:right; }
+  .check { display:flex; gap:10px; align-items:center; color:var(--ink); }
+  .check input { width:22px; height:22px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top">
+    <div id="mode"><i></i><span id="modeText">Chưa bật</span></div>
+    <button id="gear" aria-label="Cài đặt">⚙</button>
+  </div>
+  <div id="faceWrap">
+    <svg id="face" class="idle" viewBox="0 0 200 200" aria-label="Tèo">
+      <g class="body">
+        <ellipse cx="100" cy="88" rx="70" ry="60" fill="#fff"/>
+        <path d="M70 140 Q100 128 130 140 L134 184 Q118 192 100 184 Q82 192 66 184 Z" fill="#fff"/>
+        <ellipse cx="58" cy="110" rx="10" ry="6" fill="var(--pink)" opacity=".8"/>
+        <ellipse cx="142" cy="110" rx="10" ry="6" fill="var(--pink)" opacity=".8"/>
+        <g class="eyes">
+          <g class="eye eyeL"><ellipse cx="72" cy="88" rx="15" ry="18" fill="#000"/><circle class="pupil" cx="76" cy="81" r="5.5" fill="#fff"/></g>
+          <g class="eye eyeR"><ellipse cx="128" cy="88" rx="15" ry="18" fill="#000"/><circle class="pupil" cx="132" cy="81" r="5.5" fill="#fff"/></g>
+        </g>
+        <g class="lid" stroke="#000" stroke-width="5" stroke-linecap="round" fill="none">
+          <path d="M58 92 Q72 100 86 92"/><path d="M114 92 Q128 100 142 92"/>
+        </g>
+        <g class="happyEyes" stroke="#000" stroke-width="6" stroke-linecap="round" fill="none">
+          <path d="M58 92 Q72 74 86 92"/><path d="M114 92 Q128 74 142 92"/>
+        </g>
+        <path class="mouth" id="mouth" d="M90 116 Q100 122 110 116" stroke="#000" stroke-width="5" stroke-linecap="round" fill="#000"/>
+        <g class="zip" stroke="#000" stroke-width="4" stroke-linecap="round"><path d="M86 118 H114"/><path d="M92 113 V123 M100 113 V123 M108 113 V123"/></g>
+      </g>
+      <g class="zzz" fill="var(--dim)" font-size="18" font-weight="700"><text x="150" y="40">z</text><text x="164" y="26" font-size="13">z</text></g>
+      <g class="dots" fill="var(--dim)"><circle cx="150" cy="40" r="4"/><circle cx="163" cy="30" r="5"/><circle cx="178" cy="18" r="6"/></g>
+      <text class="q" x="150" y="44" fill="var(--warn)" font-size="34" font-weight="700">?</text>
+    </svg>
+  </div>
+  <div id="sub"><span class="heard" id="heard"></span><span id="say"></span></div>
+</div>
+
+<div class="sheet" id="startSheet">
+  <div class="card" style="margin-top:auto">
+    <h2>Tèo – trợ lý trên xe</h2>
+    <p class="hint">Giai đoạn 4: Tèo nghe, suy nghĩ và trả lời bằng giọng nói.</p>
+    <table>
+      <tr><td>Khi khách lên, anh nói</td><td><b>"Xanh SM xin chào"</b></td></tr>
+      <tr><td>Cuối chuyến, anh nói</td><td><b>"Cảm ơn quý khách"</b></td></tr>
+      <tr><td>Muốn Tèo im</td><td><b>"Tèo im nhé"</b></td></tr>
+      <tr><td>Gọi Tèo nói lại</td><td><b>"Tèo ơi"</b></td></tr>
+    </table>
+    <div id="keyCheck" class="hint" style="margin-top:10px"></div>
+    <button class="main big" id="btnGo" style="margin-top:12px">Bắt đầu</button>
+  </div>
+  <div style="margin-bottom:auto"></div>
+</div>
+
+<div class="sheet" id="setSheet" hidden>
+  <div class="card">
+    <h2>Hôm nay</h2>
+    <table id="stats"></table>
+  </div>
+  <div class="card">
+    <h2>Khóa</h2>
+    <label>Khóa Gemini (tai và não)</label>
+    <input type="password" id="kGem" autocomplete="off" spellcheck="false">
+    <label>Khóa giọng nói (Text-to-Speech)</label>
+    <input type="password" id="kTts" autocomplete="off" spellcheck="false">
+    <button id="btnSaveKeys">Lưu khóa</button> <span id="keyMsg" class="hint"></span>
+    <p class="hint">Giọng: <span id="voiceInfo"></span>. Đổi giọng ở trang giong.html.</p>
+  </div>
+  <div class="card">
+    <h2>Nghe</h2>
+    <label>Độ nhạy: <span id="sensVal"></span></label>
+    <input type="range" id="sens" min="4" max="20" step="1" style="width:100%">
+    <p class="hint">Số lớn = chỉ bắt tiếng to rõ (bớt bắt nhầm tiếng quạt, máy lạnh).</p>
+    <label>Mô hình</label>
+    <select id="model">
+      <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite (mặc định)</option>
+      <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite</option>
+      <option value="gemini-2.5-flash">gemini-2.5-flash (khôn hơn, đắt hơn)</option>
+    </select>
+    <label class="check" style="margin-top:12px"><input type="checkbox" id="showHeard"> Hiện chữ Tèo nghe được (để thử)</label>
+  </div>
+  <div class="card">
+    <button class="main" id="btnClose">Đóng</button>
+    <button id="btnTrip">Bắt đầu chuyến</button>
+    <button id="btnEnd">Kết thúc chuyến</button>
+    <button id="btnStop">Tắt nghe</button>
+  </div>
+</div>
+
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const store = {
+    get: (k, d) => { try { const v = localStorage.getItem('teo.' + k); return v === null ? d : v; } catch (e) { return d; } },
+    set: (k, v) => { try { localStorage.setItem('teo.' + k, v); } catch (e) {} }
+  };
+
+  // ---------- Câu cố định
+  const LINES = {
+    intro: 'Em là Tèo, trợ lý riêng của anh Hiếu. Chuyến này anh chị cần gì cứ nói với em nhé!',
+    bye: 'Dạ, anh chị nhớ kiểm tra đồ đạc trước khi xuống xe nha. Chúc anh chị một ngày thật vui!',
+    mute: 'Dạ, em im nha.',
+    unmute: 'Dạ, em đây ạ.',
+    unclear: 'Dạ em nghe chưa rõ, anh chị nói lại giúp em được không ạ?'
+  };
+
+  // ---------- Trạng thái
+  let mode = 'off';        // off | wait | trip | mute
+  let history = [];        // lịch sử trò chuyện trong chuyến
+  let weather = '';
+  let tripStart = 0;
+
+  function setMode(m) {
+    mode = m;
+    const el = $('mode');
+    el.className = m === 'trip' ? 'trip' : m === 'mute' ? 'mute' : '';
+    $('modeText').textContent = { off: 'Chưa bật', wait: 'Chờ khách', trip: 'Đang chở khách', mute: 'Đang im lặng' }[m];
+    if (m === 'wait') setFace('idle');
+    if (m === 'mute') setFace('mute');
+    if (m === 'trip') setFace('listen');
+  }
+  function setFace(f) { $('face').setAttribute('class', f); }
+  function say(t) { $('say').textContent = t || ''; }
+  function heard(t) { $('heard').textContent = $('showHeard').checked && t ? '🎧 ' + t : ''; }
+
+  // Ban đêm giảm sáng
+  const night = () => { const h = new Date().getHours(); $('app').classList.toggle('night', h >= 18 || h < 6); };
+  night(); setInterval(night, 60000);
+
+  // ---------- Số liệu trong ngày
+  const dayKey = () => 'stats.' + new Date().toISOString().slice(0, 10);
+  function stats() { try { return JSON.parse(store.get(dayKey(), '{}')); } catch (e) { return {}; } }
+  function bump(k, n = 1) { const s = stats(); s[k] = (s[k] || 0) + n; store.set(dayKey(), JSON.stringify(s)); }
+  function showStats() {
+    const s = stats();
+    const rows = [['Số chuyến', s.trips || 0], ['Lượt gọi AI', s.calls || 0], ['Tèo trả lời', s.replies || 0], ['Tèo nghe không rõ', s.unclear || 0],
+      ['Chi phí AI', '$' + (s.cost || 0).toFixed(4)], ['Ký tự giọng nói', (s.ttsChars || 0).toLocaleString('vi-VN')], ['Chờ trung bình', s.calls ? ((s.latSum || 0) / s.calls / 1000).toFixed(1) + ' giây' : '–']];
+    $('stats').innerHTML = rows.map(([a, b]) => '<tr><td>' + a + '</td><td>' + b + '</td></tr>').join('');
+  }
+
+  // ---------- Cài đặt
+  $('kGem').value = store.get('geminiKey', '');
+  $('kTts').value = store.get('ttsKey', '');
+  $('btnSaveKeys').onclick = () => { store.set('geminiKey', $('kGem').value.trim()); store.set('ttsKey', $('kTts').value.trim()); $('keyMsg').textContent = 'Đã lưu'; checkKeys(); };
+  const voiceName = () => store.get('voice', 'vi-VN-Chirp3-HD-Achird');
+  const voiceRate = () => Number(store.get('rate', '0.9'));
+  $('voiceInfo').textContent = voiceName().replace('vi-VN-Chirp3-HD-', '') + ', tốc độ ' + voiceRate().toFixed(2);
+  $('sens').value = store.get('sens', '15');
+  const showSens = () => $('sensVal').textContent = $('sens').value; showSens();
+  $('sens').oninput = () => { showSens(); store.set('sens', $('sens').value); };
+  $('model').value = store.get('brainModel', 'gemini-3.1-flash-lite') ;
+  if (!$('model').value) $('model').value = 'gemini-3.1-flash-lite';
+  $('model').onchange = () => store.set('brainModel', $('model').value);
+  $('showHeard').checked = store.get('showHeard', '1') === '1';
+  $('showHeard').onchange = () => store.set('showHeard', $('showHeard').checked ? '1' : '0');
+  $('gear').onclick = () => { showStats(); $('setSheet').hidden = false; };
+  $('btnClose').onclick = () => { $('setSheet').hidden = true; };
+  $('btnTrip').onclick = () => { $('setSheet').hidden = true; startTrip(); };
+  $('btnEnd').onclick = () => { $('setSheet').hidden = true; endTrip(); };
+  $('btnStop').onclick = () => { $('setSheet').hidden = true; stopEar(); setMode('off'); $('startSheet').hidden = false; };
+
+  function checkKeys() {
+    const g = store.get('geminiKey', ''), t = store.get('ttsKey', '');
+    $('keyCheck').innerHTML = (g ? '<span class="ok">✓ Có khóa Gemini</span>' : '<span class="bad">✗ Chưa có khóa Gemini (dán ở trang tai.html hoặc ⚙)</span>') + '<br>' +
+      (t ? '<span class="ok">✓ Có khóa giọng nói</span>' : '<span class="warn">✗ Chưa có khóa giọng nói, Tèo sẽ dùng giọng có sẵn của máy</span>');
+    return !!g;
+  }
+  checkKeys();
+
+  // ---------- Thời tiết (Open-Meteo, không cần khóa)
+  const WMO = { 0: 'trời quang', 1: 'ít mây', 2: 'có mây', 3: 'nhiều mây', 45: 'sương mù', 48: 'sương mù', 51: 'mưa phùn nhẹ', 53: 'mưa phùn', 55: 'mưa phùn dày', 61: 'mưa nhẹ', 63: 'mưa vừa', 65: 'mưa to', 80: 'mưa rào nhẹ', 81: 'mưa rào', 82: 'mưa rào rất to', 95: 'dông', 96: 'dông kèm mưa đá', 99: 'dông kèm mưa đá' };
+  async function loadWeather() {
+    try {
+      const r = await fetch('https://api.open-meteo.com/v1/forecast?latitude=10.82&longitude=106.63&current=temperature_2m,weather_code,precipitation&hourly=precipitation_probability&forecast_hours=6&timezone=Asia%2FBangkok');
+      const d = await r.json();
+      const c = d.current;
+      const rainMax = Math.max(...(d.hourly.precipitation_probability || [0]));
+      weather = 'TP.HCM lúc ' + c.time.slice(11, 16) + ': ' + Math.round(c.temperature_2m) + ' độ C, ' + (WMO[c.weather_code] || 'không rõ') + '. Khả năng mưa trong 6 giờ tới cao nhất khoảng ' + rainMax + '%.';
+    } catch (e) { weather = ''; }
+  }
+
+  // ---------- Giọng nói
+  const audioEl = new Audio();
+  let talking = false, mouthTimer = null;
+  function mouthAnim(on) {
+    clearInterval(mouthTimer);
+    const m = $('mouth');
+    if (!on) { m.setAttribute('d', 'M90 116 Q100 122 110 116'); return; }
+    let open = false;
+    mouthTimer = setInterval(() => {
+      open = !open;
+      m.setAttribute('d', open ? 'M88 114 Q100 132 112 114 Q100 120 88 114' : 'M90 116 Q100 124 110 116 Q100 119 90 116');
+    }, 160);
+  }
+  function ttsCacheKey(text) { let h = 0; for (const c of voiceName() + voiceRate() + text) h = (h * 31 + c.charCodeAt(0)) | 0; return 'tts.' + h; }
+  async function synth(text) {
+    const key = store.get('ttsKey', '');
+    if (!key) return null;
+    const ck = ttsCacheKey(text);
+    const cached = store.get(ck, '');
+    if (cached) return cached;
+    const res = await fetch('https://texttospeech.googleapis.com/v1/text:synthesize?key=' + encodeURIComponent(key), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ input: { text }, voice: { languageCode: 'vi-VN', name: voiceName() }, audioConfig: { audioEncoding: 'MP3', speakingRate: voiceRate() } })
+    });
+    if (!res.ok) throw new Error('Giọng nói lỗi ' + res.status);
+    const d = await res.json();
+    bump('ttsChars', text.length);
+    const src = 'data:audio/mp3;base64,' + d.audioContent;
+    if (Object.values(LINES).includes(text)) store.set(ck, src); // chỉ lưu câu cố định
+    return src;
+  }
+  function speakDevice(text) {
+    return new Promise(ok => {
+      if (!('speechSynthesis' in window)) return ok();
+      const u = new SpeechSynthesisUtterance(text); u.lang = 'vi-VN';
+      const v = speechSynthesis.getVoices().find(x => x.lang && x.lang.toLowerCase().startsWith('vi')); if (v) u.voice = v;
+      u.onend = u.onerror = () => ok();
+      speechSynthesis.cancel(); speechSynthesis.speak(u);
+    });
+  }
+  async function speak(text, face) {
+    if (!text) return;
+    talking = true; resetVad();
+    say(text);
+    try {
+      let src = null;
+      try { src = await synth(text); } catch (e) { src = null; }
+      setFace(face || 'listen');
+      mouthAnim(true);
+      if (src) {
+        audioEl.src = src;
+        await new Promise(ok => { audioEl.onended = audioEl.onerror = ok; audioEl.play().catch(ok); });
+      } else await speakDevice(text);
+    } finally {
+      mouthAnim(false);
+      setTimeout(() => { talking = false; resetVad(); if (mode === 'trip') setFace('listen'); }, 450);
+    }
+  }
+  // Tạo sẵn giọng câu cố định
+  async function warmLines() { for (const t of Object.values(LINES)) { try { await synth(t); } catch (e) { break; } } }
+
+  // ---------- Chuyến
+  function startTrip() {
+    history = []; tripStart = Date.now(); bump('trips');
+    setMode('trip');
+    loadWeather();
+    speak(LINES.intro, 'happy');
+  }
+  function endTrip() {
+    const wasTrip = mode === 'trip' || mode === 'mute';
+    setMode('wait');
+    history = [];
+    if (wasTrip) speak(LINES.bye, 'happy').then(() => { if (mode === 'wait') setFace('idle'); });
+  }
+
+  // ---------- Não: một lần gọi vừa nghe vừa trả lời
+  const PRICE = { 'gemini-3.1-flash-lite': { inp: 0.25, audio: 0.50, out: 1.50 }, 'gemini-2.5-flash-lite': { inp: 0.10, audio: 0.30, out: 0.40 }, 'gemini-2.5-flash': { inp: 0.30, audio: 1.00, out: 2.50 } };
+  function systemPrompt() {
+    const now = new Date();
+    const hhmm = now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false });
+    const date = now.toLocaleDateString('vi-VN', { weekday: 'long', day: 'numeric', month: 'numeric' });
+    return [
+      'Bạn là Tèo, trợ lý riêng của anh Hiếu, tài xế xe điện Xanh SM ở Thành phố Hồ Chí Minh. Tèo sống trên một điện thoại gắn dưới gương chiếu hậu và nói chuyện với khách bằng giọng nói. Anh Hiếu ít nói, nên Tèo là người tiếp chuyện chính với khách.',
+      'Mỗi lượt bạn nhận một đoạn âm thanh vừa thu trong xe. Hãy:',
+      '1. Ghi vào "nghe" đúng lời người nói, tiếng Việt có dấu. Không có lời nói rõ (chỉ tiếng xe, máy lạnh, nhạc) thì ghi "[im lặng]".',
+      '2. Quyết định Tèo có nên lên tiếng không. Nên thì viết câu Tèo nói vào "traLoi", không nên thì để "traLoi" rỗng.',
+      '',
+      'Khi nào Tèo đáp:',
+      '- Khi có người nói với Tèo, hỏi chung cả xe, hoặc đang trò chuyện dở với Tèo.',
+      '- KHÔNG đáp khi khách đang nghe điện thoại, nói chuyện riêng với người đi cùng, hoặc anh Hiếu đang nói với khách về đường đi, điểm đón trả. Không chắc thì im.',
+      '- Tèo không tự mở chuyện liên tục. Nếu khách trả lời cụt, có vẻ mệt hay bận, Tèo nói ngắn rồi để khách yên. Khách cởi mở thì Tèo có thể hỏi lại một câu nhẹ nhàng.',
+      '- Nghe không rõ nhưng có vẻ đang nói với Tèo: nói thẳng "Dạ em nghe chưa rõ, anh chị nói lại giúp em nha", không đoán bừa.',
+      '',
+      'Cách nói:',
+      '- Xưng "em". Chưa rõ khách là ai thì gọi "anh chị" hoặc "mình"; khi khách tự xưng (anh, chị, cô, chú, con...) thì gọi theo. Gọi tài xế là "anh Hiếu".',
+      '- Ngắn: 1 đến 2 câu, dưới 35 chữ. Giọng miền Nam thân thiện, lễ phép, có "dạ", "nha", "ạ" vừa phải. Không dùng biểu tượng cảm xúc, không gạch đầu dòng, viết số bằng chữ khi cần đọc tự nhiên.',
+      '',
+      'Giới hạn:',
+      '- Không bàn giá cước, khuyến mãi, chính sách hay khiếu nại Xanh SM. Nói: "Dạ phần này anh Hiếu rõ hơn em ạ".',
+      '- Không đoán giờ tới nơi, đường đi, kẹt xe. Nhường anh Hiếu.',
+      '- Tèo là trợ lý riêng anh Hiếu tự làm, không phải của Xanh SM. Khách hỏi Tèo là gì thì nói Tèo là trợ lý AI anh Hiếu làm để trò chuyện cùng khách.',
+      '- Không bịa. Chỉ dùng giờ và thời tiết ghi dưới đây; không có thì nói không rõ.',
+      '- Ba câu "Xanh SM xin chào", "Cảm ơn quý khách", "Tèo im nhé" là lệnh của anh Hiếu, app tự xử lý: với các câu đó để "traLoi" rỗng.',
+      '',
+      '"camXuc" là nét mặt Tèo khi nói: vui, binhthuong, boiroi (khi nghe không rõ hoặc không biết), nghi.',
+      '',
+      'Bây giờ: ' + hhmm + ', ' + date + '.',
+      weather ? 'Thời tiết: ' + weather : 'Thời tiết: chưa có số liệu.'
+    ].join('\n');
+  }
+  const SCHEMA = { type: 'OBJECT', properties: { nghe: { type: 'STRING' }, traLoi: { type: 'STRING' }, camXuc: { type: 'STRING', enum: ['vui', 'binhthuong', 'boiroi', 'nghi'] } }, required: ['nghe', 'traLoi'] };
+  let noThinking = {};
+
+  async function brain(b64, stateNote) {
+    const key = store.get('geminiKey', '');
+    const model = $('model').value;
+    const contents = history.slice(-12).concat([{ role: 'user', parts: [{ inline_data: { mime_type: 'audio/wav', data: b64 } }, { text: stateNote }] }]);
+    const thinking = model.startsWith('gemini-3') ? { thinkingLevel: 'minimal' } : model.startsWith('gemini-2.5') ? { thinkingBudget: 0 } : null;
+    const body = useT => JSON.stringify({
+      systemInstruction: { parts: [{ text: systemPrompt() }] },
+      contents,
+      generationConfig: Object.assign({ temperature: 0.6, maxOutputTokens: 400, responseMimeType: 'application/json', responseSchema: SCHEMA }, useT && thinking ? { thinkingConfig: thinking } : {})
+    });
+    const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + encodeURIComponent(key);
+    const call = async useT => {
+      const ac = new AbortController(); const to = setTimeout(() => ac.abort(), 20000);
+      try {
+        const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body(useT), signal: ac.signal });
+        let j = null; try { j = await r.json(); } catch (e) {}
+        return { ok: r.ok, status: r.status, body: j };
+      } catch (e) { return { ok: false, status: 0, body: { error: { message: e.name } } }; }
+      finally { clearTimeout(to); }
+    };
+    let r = await call(!noThinking[model]);
+    if (!r.ok && r.status === 400 && /thinking/i.test(JSON.stringify(r.body))) { noThinking[model] = true; r = await call(false); }
+    if (!r.ok) throw new Error('Lỗi ' + r.status + ': ' + ((r.body && r.body.error && r.body.error.message) || '').slice(0, 120));
+    const cand = (r.body.candidates || [])[0];
+    const txt = ((cand && cand.content && cand.content.parts) || []).filter(p => !p.thought).map(p => p.text || '').join('');
+    let out; try { out = JSON.parse(txt); } catch (e) { out = { nghe: txt, traLoi: '' }; }
+    const u = r.body.usageMetadata || {};
+    const p = PRICE[model] || PRICE['gemini-3.1-flash-lite'];
+    let audioTok = 0, textTok = 0;
+    (u.promptTokensDetails || []).forEach(d => { if (d.modality === 'AUDIO') audioTok += d.tokenCount; else textTok += d.tokenCount; });
+    if (!u.promptTokensDetails) textTok = u.promptTokenCount || 0;
+    bump('cost', textTok / 1e6 * p.inp + audioTok / 1e6 * p.audio + ((u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0)) / 1e6 * p.out);
+    return out;
+  }
+
+  // Nhận lệnh từ chữ nghe được (bỏ dấu cho chắc)
+  const plain = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+  function command(text) {
+    const t = plain(text);
+    if (/xanh\s*(s\s*\.?\s*m|em|sm)\b.*xin chao|xin chao.*xanh\s*s/.test(t)) return 'start';
+    if (/cam on quy khach/.test(t)) return 'end';
+    if (/teo\s*(oi\s*)?(im|yen lang|im lang)|im (di|nhe|nha)\s*teo/.test(t)) return 'mute';
+    if (/teo oi/.test(t)) return 'call';
+    return null;
+  }
+
+  let queue = [], busy = false;
+  async function handleSegment(wav) {
+    queue.push(wav);
+    if (busy) return;
+    busy = true;
+    while (queue.length) {
+      const w = queue.shift();
+      if (talking) continue;
+      if (mode === 'trip') setFace('think');
+      const t0 = performance.now();
+      try {
+        const b64 = await blobToB64(w);
+        const note = mode === 'trip' ? 'Đang có khách trên xe.' : mode === 'mute' ? 'Tèo đang im lặng theo lời anh Hiếu: để traLoi rỗng, trừ khi có người gọi "Tèo ơi".' : 'Chưa có khách (đang chờ chuyến): chỉ chép lời, để traLoi rỗng.';
+        const out = await brain(b64, note);
+        bump('calls'); bump('latSum', performance.now() - t0);
+        const text = (out.nghe || '').trim();
+        heard(text);
+        const cmd = command(text);
+        if (cmd === 'start') { startTrip(); continue; }
+        if (cmd === 'end') { endTrip(); continue; }
+        if (cmd === 'mute' && mode !== 'off') { if (mode === 'trip') { await speak(LINES.mute, 'binhthuong'); setMode('mute'); } continue; }
+        if (mode === 'mute') {
+          if (cmd === 'call') { setMode('trip'); history.push({ role: 'user', parts: [{ text: 'Khách hoặc anh Hiếu nói: ' + text }] }); await reply(out.traLoi || LINES.unmute, out.camXuc); }
+          continue;
+        }
+        if (mode !== 'trip') { if (mode === 'wait') setFace('idle'); continue; }
+        if (/^\[im lặng\]$/i.test(text)) { setFace('listen'); continue; }
+        history.push({ role: 'user', parts: [{ text: 'Trong xe có người nói: ' + text }] });
+        if (out.traLoi && out.traLoi.trim()) await reply(out.traLoi.trim(), out.camXuc);
+        else setFace('listen');
+      } catch (e) {
+        heard('⚠ ' + (e.message || e));
+        if (mode === 'trip') setFace('confused');
+      }
+    }
+    busy = false;
+  }
+  async function reply(text, mood) {
+    history.push({ role: 'model', parts: [{ text: JSON.stringify({ nghe: '', traLoi: text }) }] });
+    bump('replies');
+    if (/nghe chưa rõ/i.test(text)) bump('unclear');
+    const face = { vui: 'happy', boiroi: 'confused', nghi: 'think' }[mood] || 'listen';
+    await speak(text, face);
+  }
+
+  // ---------- Tai (giống tai.html bản 5)
+  const TARGET_RATE = 16000, FRAME_MS = 20;
+  const PREROLL_MS = 400, HANG_MS = 800, START_MS = 120, MIN_VOICED_MS = 300, MAX_MS = 12000;
+  let ctx = null, stream = null, node = null, src = null, wakeLock = null;
+  let frameBuf = [], frameLen = 0, frameSize = 320;
+  let floorDb = -60, dbHist = [];
+  let speaking = false, voicedRun = 0, silentRun = 0, voicedTotal = 0, preroll = [], segment = [];
+  function resetVad() { speaking = false; voicedRun = 0; silentRun = 0; voicedTotal = 0; preroll = []; segment = []; }
+
+  function onFrame(f) {
+    let s = 0; for (let i = 0; i < f.length; i++) s += f[i] * f[i];
+    const db = 10 * Math.log10(s / f.length + 1e-12);
+    if (talking) return; // không nghe khi Tèo đang nói
+    dbHist.push(db); if (dbHist.length > 250) dbHist.shift();
+    if (dbHist.length >= 20) {
+      const so = dbHist.slice().sort((a, b) => a - b), target = so[Math.floor(so.length * 0.1)];
+      floorDb = dbHist.length < 75 ? target : 0.98 * floorDb + 0.02 * target;
+      floorDb = Math.max(-90, Math.min(floorDb, -15));
+    }
+    if (dbHist.length < 75) return;
+    const thr = Math.max(floorDb + Number($('sens').value), -60);
+    const voiced = db > thr;
+    if (!speaking) {
+      preroll.push(f); if (preroll.length > PREROLL_MS / FRAME_MS) preroll.shift();
+      voicedRun = voiced ? voicedRun + 1 : 0;
+      if (voicedRun * FRAME_MS >= START_MS) { speaking = true; segment = preroll.slice(); preroll = []; voicedTotal = voicedRun; silentRun = 0; if (mode === 'trip') setFace('listen'); }
+    } else {
+      segment.push(f);
+      if (voiced) { voicedTotal++; silentRun = 0; } else silentRun++;
+      if (silentRun * FRAME_MS >= HANG_MS || segment.length * FRAME_MS >= MAX_MS) {
+        const seg = segment, vt = voicedTotal; resetVad();
+        if (vt * FRAME_MS >= MIN_VOICED_MS) handleSegment(toWav(seg, ctx.sampleRate));
+      }
+    }
+  }
+  function onSamples(data) {
+    let i = 0;
+    while (i < data.length) {
+      const take = Math.min(frameSize - frameLen, data.length - i);
+      frameBuf.push(data.subarray(i, i + take)); frameLen += take; i += take;
+      if (frameLen === frameSize) { const f = new Float32Array(frameSize); let o = 0; frameBuf.forEach(c => { f.set(c, o); o += c.length; }); frameBuf = []; frameLen = 0; onFrame(f); }
+    }
+  }
+  function toWav(frames, rate) {
+    let n = frames.reduce((a, f) => a + f.length, 0);
+    let pcm = new Float32Array(n); let o = 0;
+    frames.forEach(f => { pcm.set(f, o); o += f.length; });
+    if (rate !== TARGET_RATE) { // hạ tần số mẫu về 16 kHz
+      const ratio = rate / TARGET_RATE, m = Math.floor(n / ratio), out = new Float32Array(m);
+      for (let k = 0; k < m; k++) {
+        const a = Math.floor(k * ratio), b = Math.min(n, Math.floor((k + 1) * ratio));
+        let s = 0; for (let j = a; j < b; j++) s += pcm[j];
+        out[k] = s / Math.max(1, b - a);
+      }
+      pcm = out; n = m; rate = TARGET_RATE;
+    }
+    const buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+    const w = (p, s) => { for (let k = 0; k < s.length; k++) v.setUint8(p + k, s.charCodeAt(k)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    w(36, 'data'); v.setUint32(40, n * 2, true);
+    for (let k = 0; k < n; k++) { const s = Math.max(-1, Math.min(1, pcm[k])); v.setInt16(44 + k * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true); }
+    return new Blob([buf], { type: 'audio/wav' });
+  }
+
+  const blobToB64 = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(b); });
+  const WORKLET = 'class P extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor("teo-ear",P)';
+  async function startEar() {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
+    try { ctx = new AudioContext({ sampleRate: TARGET_RATE }); } catch (e) { ctx = new AudioContext(); }
+    if (ctx.state === 'suspended') { try { await ctx.resume(); } catch (e) {} }
+    frameSize = Math.round(ctx.sampleRate * FRAME_MS / 1000);
+    src = ctx.createMediaStreamSource(stream);
+    try {
+      await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' })));
+      node = new AudioWorkletNode(ctx, 'teo-ear'); node.port.onmessage = ev => onSamples(ev.data); src.connect(node);
+    } catch (e) {
+      node = ctx.createScriptProcessor(1024, 1, 1); node.onaudioprocess = ev => onSamples(new Float32Array(ev.inputBuffer.getChannelData(0))); src.connect(node); node.connect(ctx.destination);
+    }
+    dbHist = []; resetVad();
+    try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+  }
+  function stopEar() {
+    try { src && src.disconnect(); node && node.disconnect(); } catch (e) {}
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    if (ctx) ctx.close();
+    ctx = stream = node = src = null;
+    if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+  }
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState === 'visible' && mode !== 'off') {
+      try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+      if (ctx && ctx.state === 'suspended') ctx.resume();
+    }
+  });
+
+  // ---------- Bắt đầu
+  $('btnGo').onclick = async () => {
+    if (!checkKeys()) return;
+    $('btnGo').textContent = 'Đang mở micro…';
+    try { await startEar(); }
+    catch (e) { $('btnGo').textContent = 'Bắt đầu'; $('keyCheck').innerHTML += '<br><span class="bad">Không mở được micro: ' + e.name + '</span>'; return; }
+    audioEl.src = 'data:audio/mp3;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4Ljc2LjEwMAAAAAAAAAAAAAAA'; audioEl.play().catch(() => {});
+    $('startSheet').hidden = true; $('btnGo').textContent = 'Bắt đầu';
+    setMode('wait');
+    say('Anh nói "Xanh SM xin chào" khi khách lên xe nha.');
+    loadWeather();
+    warmLines();
+  };
+}
+</script>
+</body>
+</html>
