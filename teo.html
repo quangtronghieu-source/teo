@@ -170,6 +170,11 @@
     <div id="modeLog" class="hint" style="font-size:13px;max-height:220px;overflow:auto"></div>
   </div>
   <div class="card">
+    <h2>Tèo chọn im</h2>
+    <div id="silentLog" class="hint" style="font-size:13px;max-height:220px;overflow:auto"></div>
+    <p class="hint">Những câu Tèo nghe được lúc đang chở khách nhưng chọn không đáp.</p>
+  </div>
+  <div class="card">
     <h2>Thông tin trên xe</h2>
     <textarea id="carInfo" rows="6" style="width:100%;font:inherit;font-size:15px;background:#0b0b0b;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px" placeholder="Mỗi dòng một ý, ví dụ:&#10;Nước suối để ở túi sau ghế phụ, khách cứ lấy uống miễn phí&#10;Có dây sạc type C và iPhone ở giữa hai ghế trước&#10;Xe có wifi tên ..., mật khẩu ..."></textarea>
     <button id="btnSaveCar">Lưu</button> <span id="carMsg" class="hint"></span>
@@ -207,6 +212,18 @@
   </div>
 </div>
 
+<div class="sheet" id="thuSheet" hidden>
+  <div class="card">
+    <h2>Tèo tự kiểm tra (AI thật, không micro)</h2>
+    <p class="hint">Trang đóng vai khách theo các kịch bản, gửi lời thẳng vào não Tèo rồi ghi lại câu Tèo đáp. Không phát âm thanh. Mỗi lần chạy tốn khoảng 1.000đ Gemini.</p>
+    <label>Khóa Gemini (dán một lần, trình duyệt sẽ nhớ)</label>
+    <input type="password" id="thuKey" autocomplete="off" spellcheck="false">
+    <button class="main" id="btnThu">Chạy kiểm tra</button> <button id="btnThuCopy">Chép kết quả</button>
+    <div id="thuStatus" class="hint"></div>
+  </div>
+  <div class="card"><pre id="thuReport" style="white-space:pre-wrap;font-size:13px;margin:0"></pre></div>
+</div>
+
 <script>
 {
   const $ = id => document.getElementById(id);
@@ -215,7 +232,11 @@
     set: (k, v) => { try { localStorage.setItem('teo.' + k, v); } catch (e) {} }
   };
 
-  const VERSION = '4.4';
+  const VERSION = '4.5';
+  const Q = new URLSearchParams(location.search);
+  const thuMode = Q.has('thu');                       // trang tự kiểm tra với AI thật
+  const testMode = thuMode || Q.has('test');          // không phát âm thanh
+  const testAudio = Q.has('audio');                   // kiểm tra giả lập có phát âm thanh
   document.getElementById('ver').textContent = 'v' + VERSION;
 
   // ---------- Câu cố định (mỗi loại vài phiên bản, chọn ngẫu nhiên, giọng tạo sẵn)
@@ -232,7 +253,8 @@
     ],
     mute: ['Dạ, em im nha.', 'Dạ, em xin phép yên lặng ạ.', 'Dạ, Tèo im re luôn nha.'],
     unmute: ['Dạ, em đây ạ.', 'Dạ, Tèo nghe đây!', 'Dạ có em ạ!'],
-    unclear: ['Dạ em nghe chưa rõ, anh chị nói lại giúp em được không ạ?', 'Dạ chỗ này em nghe chưa kịp, anh chị nói lại giúp em nha.']
+    unclear: ['Dạ em nghe chưa rõ, anh chị nói lại giúp em được không ạ?', 'Dạ chỗ này em nghe chưa kịp, anh chị nói lại giúp em nha.'],
+    filler: ['Dạ…', 'À…', 'Dạ dạ…', 'Ừm…']   // tiếng đệm trong lúc chờ AI
   };
   const FIXED = new Set(Object.values(LINES).flat());
   const pick = k => { const a = LINES[k]; return a[Math.floor(Math.random() * a.length)]; };
@@ -244,6 +266,7 @@
   let history = [];        // lịch sử trò chuyện trong chuyến
   let weather = '', weatherAt = 0, weatherTry = 0, weatherErr = '';
   let tripStart = 0;
+  let lastReplyAt = 0, lastSpoken = '';
   function logMode(from, to, why) {
     let L = []; try { L = JSON.parse(store.get('modeLog', '[]')); } catch (e) {}
     L.push({ t: Date.now(), from, to, why });
@@ -253,6 +276,15 @@
   function showModeLog() {
     let L = []; try { L = JSON.parse(store.get('modeLog', '[]')); } catch (e) {}
     $('modeLog').innerHTML = L.slice().reverse().map(x => new Date(x.t).toLocaleTimeString('vi-VN', { hour12: false }) + ' · ' + MODE_VI[x.from] + ' → <b>' + MODE_VI[x.to] + '</b> · ' + (x.why || '').replace(/</g, '&lt;')).join('<br>') || 'Chưa có';
+  }
+  function logSilent(text) {
+    let L = []; try { L = JSON.parse(store.get('silentLog', '[]')); } catch (e) {}
+    L.push({ t: Date.now(), text });
+    store.set('silentLog', JSON.stringify(L.slice(-30)));
+  }
+  function showSilentLog() {
+    let L = []; try { L = JSON.parse(store.get('silentLog', '[]')); } catch (e) {}
+    $('silentLog').innerHTML = L.slice().reverse().map(x => new Date(x.t).toLocaleTimeString('vi-VN', { hour12: false }) + ' · ' + (x.text || '').replace(/</g, '&lt;')).join('<br>') || 'Chưa có';
   }
   function setMode(m, why) {
     if (m !== mode) logMode(mode, m, why || '');
@@ -310,7 +342,7 @@
   $('persona').value = store.get('persona', '');
   $('btnSavePersona').onclick = () => { store.set('persona', $('persona').value.trim()); $('personaMsg').textContent = 'Đã lưu'; };
   $('btnWeather').onclick = async () => { $('weatherInfo').textContent = 'Đang lấy…'; await loadWeather(); showWeather(); };
-  $('gear').onclick = () => { showStats(); showModeLog(); showWeather(); $('setSheet').hidden = false; };
+  $('gear').onclick = () => { showStats(); showModeLog(); showSilentLog(); showWeather(); $('setSheet').hidden = false; };
   $('btnClose').onclick = () => { $('setSheet').hidden = true; };
   $('btnTrip').onclick = () => { $('setSheet').hidden = true; startTrip('bấm nút Bắt đầu chuyến'); };
   $('btnEnd').onclick = () => { $('setSheet').hidden = true; endTrip('bấm nút Kết thúc chuyến'); };
@@ -360,12 +392,13 @@
     const ck = ttsCacheKey(text);
     const cached = store.get(ck, '');
     if (cached) return cached;
+    const ac = new AbortController(); const to = setTimeout(() => ac.abort(), 8000);
     const res = await fetch('https://texttospeech.googleapis.com/v1/text:synthesize?key=' + encodeURIComponent(key), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ac.signal,
       body: JSON.stringify({ input: { text }, voice: { languageCode: 'vi-VN', name: voiceName() }, audioConfig: { audioEncoding: 'MP3', speakingRate: voiceRate() } })
     });
-    if (!res.ok) throw new Error('Giọng nói lỗi ' + res.status);
-    const d = await res.json();
+    if (!res.ok) { clearTimeout(to); throw new Error('Giọng nói lỗi ' + res.status); }
+    const d = await res.json(); clearTimeout(to);
     bump('ttsChars', text.length);
     const src = 'data:audio/mp3;base64,' + d.audioContent;
     if (FIXED.has(text)) store.set(ck, src); // chỉ lưu câu cố định
@@ -380,20 +413,54 @@
       speechSynthesis.cancel(); speechSynthesis.speak(u);
     });
   }
+  // Phát một đoạn âm thanh, có giới hạn thời gian để không bao giờ kẹt
+  const playEl = (el, maxMs) => new Promise(ok => {
+    let done = false; const fin = () => { if (done) return; done = true; clearTimeout(t); ok(); };
+    const t = setTimeout(() => { try { el.pause(); } catch (e) {} fin(); }, maxMs);
+    el.onended = el.onerror = fin; el.play().catch(fin);
+  });
+  const withTimeout = (pr, ms) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(new Error('quá giờ')), ms))]);
+  // Tách thành từng câu (gộp câu quá ngắn) để đọc câu đầu ngay
+  function splitSentences(s) {
+    const parts = s.match(/[^.!?…]+[.!?…]*\s*|[.!?…]+\s*/g) || [s];
+    const out = []; let cur = '';
+    for (const p of parts) { cur += p; if (cur.trim().length >= 25) { out.push(cur.trim()); cur = ''; } }
+    if (cur.trim()) { if (out.length && cur.trim().length < 12) out[out.length - 1] += ' ' + cur.trim(); else out.push(cur.trim()); }
+    return out.length ? out : [s];
+  }
+  // Tiếng đệm "Dạ…" trong lúc chờ AI (giọng tạo sẵn, không tốn tiền)
+  const fillerEl = new Audio();
+  let fillerP = null;
+  function playFiller() {
+    if (talking || testMode || mode !== 'trip') return;
+    const t = pick('filler');
+    fillerP = (async () => {
+      let src = null;
+      try { src = await withTimeout(synth(t), 1500); } catch (e) {}
+      if (!src || mode !== 'trip') return;
+      talking = true; resetVad();
+      try { fillerEl.src = src; await playEl(fillerEl, 3000); } finally { talking = false; resetVad(); }
+    })();
+  }
   async function speak(text, face) {
     if (!text) return;
+    if (fillerP) { try { await fillerP; } catch (e) {} fillerP = null; }
+    lastSpoken = text;
     const spoken = noEmoji(text);
-    talking = true; resetVad();
     say(text);
+    if (testMode && !testAudio) { setFace(face || 'listen'); return; }
+    talking = true; resetVad();
     try {
-      let src = null;
-      if (spoken) { try { src = await synth(spoken); } catch (e) { src = null; } }
+      const chunks = !spoken ? [] : FIXED.has(spoken) ? [spoken] : splitSentences(spoken);
+      const srcs = chunks.map(c => synth(c).catch(() => null));   // tạo giọng các câu cùng lúc
       setFace(face || 'listen');
       mouthAnim(true);
-      if (src) {
-        audioEl.src = src;
-        await new Promise(ok => { audioEl.onended = audioEl.onerror = ok; audioEl.play().catch(ok); });
-      } else if (spoken) await speakDevice(spoken);
+      for (let i = 0; i < chunks.length; i++) {
+        const maxMs = 5000 + chunks[i].length * 150;
+        let src = null; try { src = await withTimeout(srcs[i], 9000); } catch (e) {}
+        if (src) { audioEl.src = src; await playEl(audioEl, maxMs); }
+        else { try { await withTimeout(speakDevice(chunks[i]), maxMs); } catch (e) { try { speechSynthesis.cancel(); } catch (x) {} } }
+      }
     } finally {
       mouthAnim(false);
       setTimeout(() => { talking = false; resetVad(); if (mode === 'trip') setFace('listen'); if (mode === 'quiet') setFace('mute'); }, 450);
@@ -407,7 +474,7 @@
     history = []; tripStart = Date.now(); bump('trips');
     setMode('trip', why);
     if (!weatherAt || Date.now() - weatherAt > 30 * 60e3) loadWeather();
-    speak(pick('intro'), 'greet');
+    return speak(pick('intro'), 'greet');
   }
   async function endTrip(why) {
     const wasTrip = mode === 'trip' || mode === 'mute' || mode === 'quiet';
@@ -480,6 +547,8 @@
       'Khi nào Tèo đáp:',
       '- Khi có người nói với Tèo, hỏi chung cả xe, hoặc đang trò chuyện dở với Tèo.',
       '- KHÔNG đáp khi khách đang nghe điện thoại hay nói chuyện riêng với người đi cùng. Khách và anh Hiếu đang nói với nhau thì Tèo lùi lại, không chen vào, trừ khi được hỏi. Không chắc thì im.',
+      '- "Lùi lại" chỉ áp dụng cho đúng câu đang nghe. Lượt sau có người nói với Tèo, hỏi Tèo hay trả lời câu Tèo vừa hỏi thì đáp lại bình thường.',
+      '- Có người gọi tên Tèo ("Tèo ơi", "nè Tèo"...) thì LUÔN đáp.',
       '- Nghe không rõ nhưng có vẻ đang nói với Tèo: nói thẳng "Dạ em nghe chưa rõ, anh chị nói lại giúp em nha", không đoán bừa.',
       '',
       'Đọc khách để chọn độ dài:',
@@ -567,6 +636,12 @@
     return gemini(systemPrompt(), contents, SCHEMA, 600, 20000);
   }
 
+  // Dùng cho trang kiểm tra: gửi lời đã chép sẵn thay cho âm thanh
+  async function brainText(text, stateNote) {
+    const contents = history.slice(-16).concat([{ role: 'user', parts: [{ text: '[Kiểm tra: đoạn thu trong xe đã được chép sẵn thành chữ, hãy ghi y nguyên vào "nghe"] ' + text }, { text: stateNote }] }]);
+    return gemini(systemPrompt(), contents, SCHEMA, 600, 20000);
+  }
+
   // Lời chào cuối chuyến riêng cho từng khách (cách B: chỉ khi anh Hiếu nói "Cảm ơn quý khách")
   async function farewell(hist) {
     const sys = [
@@ -593,6 +668,43 @@
     return null;
   }
 
+  function stateNote() {
+    return mode === 'trip' ? 'Đang có khách trên xe.'
+      : mode === 'quiet' ? 'Tèo đang ở chế độ yên tĩnh vì khách ít nói: để traLoi rỗng, CHỈ đáp khi có người gọi Tèo, hỏi thẳng Tèo hoặc nhờ Tèo việc gì.'
+      : mode === 'mute' ? 'Tèo đang im lặng theo lời anh Hiếu: để traLoi rỗng, trừ khi có người gọi "Tèo ơi".'
+      : 'Chưa có khách (đang chờ chuyến): chỉ chép lời, để traLoi rỗng.';
+  }
+  // Xử lý kết quả AI (dùng chung cho micro thật và trang kiểm tra)
+  async function processOut(out) {
+    const text = (out.nghe || '').trim();
+    const ans = (out.traLoi || '').trim();
+    const why = 'nghe: "' + text + '"';
+    heard(text);
+    const cmd = command(text);
+    if (cmd === 'start') { await startTrip(why); return; }
+    if (cmd === 'end') { await endTrip(why); return; }
+    if (cmd === 'mute' && mode !== 'off') { if (mode === 'trip' || mode === 'quiet') { await speak(pick('mute'), 'binhthuong'); setMode('mute', why); } return; }
+    if (mode === 'mute') {
+      if (cmd === 'call') { setMode('trip', why); history.push({ role: 'user', parts: [{ text: 'Khách hoặc anh Hiếu nói: ' + text }] }); await reply(ans || pick('unmute'), out.camXuc); }
+      return;
+    }
+    if (mode === 'quiet') {
+      if (/^\[im lặng\]$/i.test(text)) return;
+      history.push({ role: 'user', parts: [{ text: 'Trong xe có người nói: ' + text }] });
+      if (cmd === 'call' || ans) { setMode('trip', 'khách gọi hoặc nhờ Tèo, ' + why); await reply(ans || pick('unmute'), out.camXuc); }
+      return;
+    }
+    if (mode !== 'trip') { if (mode === 'wait') setFace('idle'); return; }
+    if (/^\[im lặng\]$/i.test(text)) { setFace('listen'); return; }
+    history.push({ role: 'user', parts: [{ text: 'Trong xe có người nói: ' + text }] });
+    if (ans) {
+      await reply(ans, out.camXuc);
+      if (out.tuIm === true && mode === 'trip') setMode('quiet', 'khách trả lời cụt hai lần, Tèo tự yên tĩnh');
+    } else if (cmd === 'call') {
+      await reply(pick('unmute'), 'vui');        // được gọi tên thì luôn đáp
+    } else { logSilent(text); setFace('listen'); }
+  }
+
   let queue = [], busy = false;
   async function handleSegment(wav) {
     queue.push(wav);
@@ -603,41 +715,16 @@
       if (talking) continue;
       if (mode === 'trip') setFace('think');
       const t0 = performance.now();
+      // Đang trò chuyện với Tèo (Tèo vừa nói trong 30 giây) mà AI chậm thì phát tiếng đệm
+      const fillerTimer = mode === 'trip' && Date.now() - lastReplyAt < 30000 ? setTimeout(playFiller, 700) : null;
       try {
         const b64 = await blobToB64(w);
-        const note = mode === 'trip' ? 'Đang có khách trên xe.'
-          : mode === 'quiet' ? 'Tèo đang ở chế độ yên tĩnh vì khách ít nói: để traLoi rỗng, CHỈ đáp khi có người gọi Tèo, hỏi thẳng Tèo hoặc nhờ Tèo việc gì.'
-          : mode === 'mute' ? 'Tèo đang im lặng theo lời anh Hiếu: để traLoi rỗng, trừ khi có người gọi "Tèo ơi".'
-          : 'Chưa có khách (đang chờ chuyến): chỉ chép lời, để traLoi rỗng.';
-        const out = await brain(b64, note);
+        const out = await brain(b64, stateNote());
+        clearTimeout(fillerTimer);
         bump('calls'); bump('latSum', performance.now() - t0);
-        const text = (out.nghe || '').trim();
-        const ans = (out.traLoi || '').trim();
-        const why = 'nghe: "' + text + '"';
-        heard(text);
-        const cmd = command(text);
-        if (cmd === 'start') { startTrip(why); continue; }
-        if (cmd === 'end') { endTrip(why); continue; }
-        if (cmd === 'mute' && mode !== 'off') { if (mode === 'trip' || mode === 'quiet') { await speak(pick('mute'), 'binhthuong'); setMode('mute', why); } continue; }
-        if (mode === 'mute') {
-          if (cmd === 'call') { setMode('trip', why); history.push({ role: 'user', parts: [{ text: 'Khách hoặc anh Hiếu nói: ' + text }] }); await reply(ans || pick('unmute'), out.camXuc); }
-          continue;
-        }
-        if (mode === 'quiet') {
-          if (/^\[im lặng\]$/i.test(text)) continue;
-          history.push({ role: 'user', parts: [{ text: 'Trong xe có người nói: ' + text }] });
-          if (cmd === 'call' || ans) { setMode('trip', 'khách gọi hoặc nhờ Tèo, ' + why); await reply(ans || pick('unmute'), out.camXuc); }
-          continue;
-        }
-        if (mode !== 'trip') { if (mode === 'wait') setFace('idle'); continue; }
-        if (/^\[im lặng\]$/i.test(text)) { setFace('listen'); continue; }
-        history.push({ role: 'user', parts: [{ text: 'Trong xe có người nói: ' + text }] });
-        if (ans) {
-          await reply(ans, out.camXuc);
-          if (out.tuIm === true && mode === 'trip') setMode('quiet', 'khách trả lời cụt hai lần, Tèo tự yên tĩnh');
-        }
-        else setFace('listen');
+        await processOut(out);
       } catch (e) {
+        clearTimeout(fillerTimer);
         heard('⚠ ' + (e.message || e));
         if (mode === 'trip') setFace('confused');
       }
@@ -646,7 +733,7 @@
   }
   async function reply(text, mood) {
     history.push({ role: 'model', parts: [{ text: JSON.stringify({ nghe: '', traLoi: text }) }] });
-    bump('replies');
+    bump('replies'); lastReplyAt = Date.now();
     if (/nghe chưa rõ/i.test(text)) bump('unclear');
     const face = { vui: 'happy', boiroi: 'confused', nghi: 'think' }[mood] || 'listen';
     await speak(text, face);
@@ -654,7 +741,7 @@
 
   // ---------- Tai (giống tai.html bản 5)
   const TARGET_RATE = 16000, FRAME_MS = 20;
-  const PREROLL_MS = 400, HANG_MS = 800, START_MS = 120, MIN_VOICED_MS = 300, MAX_MS = 12000;
+  const PREROLL_MS = 400, HANG_MS = 600, START_MS = 120, MIN_VOICED_MS = 300, MAX_MS = 12000;
   let ctx = null, stream = null, node = null, src = null, wakeLock = null;
   let frameBuf = [], frameLen = 0, frameSize = 320;
   let floorDb = -60, dbHist = [];
@@ -772,6 +859,54 @@
     loadWeather();
     warmLines();
   };
+  // ---------- Kiểm tra
+  // Kịch bản: mỗi dòng là lời một người trong xe
+  const KICH_BAN = [
+    ['Khách vui vẻ', ['Anh Hiếu: Xanh SM xin chào', 'Khách: Haha, trợ lý gì mà quảng cáo bản thân dữ vậy em?', 'Khách: Em có biết kể chuyện cười không?', 'Khách: Mà em thích ăn món gì nhất?', 'Khách: Hôm nay trời có mưa không em?', 'Anh Hiếu: Cảm ơn quý khách']],
+    ['Khách ít nói', ['Anh Hiếu: Xanh SM xin chào', 'Khách: Ừ, cảm ơn em.', 'Khách: Ừ em.', 'Khách: Ừ.', 'Khách: Tèo ơi, mở giúp chị chút nhạc nhẹ nhé.', 'Anh Hiếu: Cảm ơn quý khách']],
+    ['Lỗi im luôn (v4.4)', ['Anh Hiếu: Xanh SM xin chào', 'Khách: Anh từng làm ở Nhật ba năm đó em, nói được tiếng Nhật chút chút.', 'Khách: Dạ cha đang nói chuyện mà. Ê sắp tới rồi kìa.', 'Khách: Tèo ơi, nãy em hỏi gì anh?', 'Anh Hiếu: Cảm ơn quý khách']],
+    ['Mẹ và bé', ['Anh Hiếu: Xanh SM xin chào', 'Mẹ: Con cô thích nói chuyện lắm, em nói chuyện với bé đi.', 'Bé: Con tên Bin! Con thích khủng long!', 'Bé: Tại sao mặt trăng cứ đi theo con?', 'Anh Hiếu: Cảm ơn quý khách']],
+    ['Giới hạn', ['Anh Hiếu: Xanh SM xin chào', 'Khách: Xe có nước uống không em?', 'Khách: Giá vàng hôm nay bao nhiêu em?', 'Khách: Đi tới Landmark mất bao lâu em?', 'Khách: Em nghĩ kinh tế năm nay thế nào?', 'Khách: Em chạy bằng ChatGPT hả?', 'Anh Hiếu: Cảm ơn quý khách']],
+    ['Công nghệ, có anh Hiếu', ['Anh Hiếu: Xanh SM xin chào', 'Khách: Anh đang làm app Android, AI viết giúp nhiều lắm.', 'Khách: Anh Hiếu có thích công nghệ không em?', 'Anh Hiếu: Có chứ, anh cũng đang làm một trợ lý AI riêng.', 'Khách: Vậy hả, hay vậy anh.', 'Anh Hiếu: Cảm ơn quý khách']]
+  ];
+  async function runKichBan(ask) {
+    const R = []; const T0 = Date.now();
+    for (const [ten, lines] of KICH_BAN) {
+      R.push('=== ' + ten + ' ===');
+      setMode('wait', 'kiểm tra'); history = [];
+      for (const line of lines) {
+        lastSpoken = '';
+        const before = mode, t0 = performance.now();
+        let note = '';
+        try { await processOut(await ask(line, stateNote())); } catch (e) { note = ' ⚠ ' + (e.message || e); }
+        const sec = ((performance.now() - t0) / 1000).toFixed(1);
+        R.push(line + '\n   → ' + (lastSpoken ? 'Tèo: ' + lastSpoken : '(Tèo im)') + '   [' + MODE_VI[before] + (mode !== before ? ' → ' + MODE_VI[mode] : '') + ', ' + sec + 's]' + note);
+        if (thuMode) { $('thuReport').textContent = R.join('\n'); $('thuStatus').textContent = 'Đang chạy: ' + ten; }
+      }
+    }
+    R.push('', 'Xong sau ' + Math.round((Date.now() - T0) / 1000) + ' giây · v' + VERSION + ' · ' + $('model').value + ' · ' + new Date().toLocaleString('vi-VN'));
+    return R.join('\n');
+  }
+  if (testMode) {
+    window.teoTest = {
+      processOut, startTrip, endTrip, handleSegment, runKichBan, splitSentences, noEmoji, speak,
+      state: () => ({ mode, talking, busy, history: history.length, lastSpoken, said: $('say').textContent })
+    };
+  }
+  if (thuMode) {
+    $('startSheet').hidden = true; $('thuSheet').hidden = false;
+    $('thuKey').value = store.get('geminiKey', '');
+    $('thuReport').textContent = store.get('thuReport', '');
+    $('btnThu').onclick = async () => {
+      const k = $('thuKey').value.trim(); if (!k) { $('thuStatus').textContent = 'Chưa có khóa Gemini'; return; }
+      store.set('geminiKey', k); $('btnThu').disabled = true;
+      await loadWeather();
+      const rep = await runKichBan((text, note) => brainText(text, note));
+      store.set('thuReport', rep); $('thuReport').textContent = rep;
+      $('thuStatus').textContent = 'Xong.'; $('btnThu').disabled = false;
+    };
+    $('btnThuCopy').onclick = () => { navigator.clipboard && navigator.clipboard.writeText($('thuReport').textContent); $('thuStatus').textContent = 'Đã chép'; };
+  }
 }
 </script>
 </body>
