@@ -176,6 +176,17 @@
     <p class="hint">Tèo chỉ trả lời về xe theo đúng những gì ghi ở đây. Không có thì Tèo nói để anh Hiếu chỉ.</p>
   </div>
   <div class="card">
+    <h2>Thời tiết Tèo đang biết</h2>
+    <div id="weatherInfo" class="hint" style="font-size:14px"></div>
+    <button id="btnWeather">Lấy lại ngay</button>
+    <p class="hint">Tự lấy lại mỗi 30 phút; lỗi thì 2 phút sau thử lại.</p>
+  </div>
+  <div class="card">
+    <h2>Tính cách Tèo</h2>
+    <textarea id="persona" rows="5" style="width:100%;font:inherit;font-size:15px;background:#0b0b0b;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px" placeholder="Anh tự viết thêm cách Tèo nói, ví dụ:&#10;Thỉnh thoảng nói đùa về chuyện kẹt xe Sài Gòn&#10;Khi khách khen thì nói khiêm tốn, đẩy công cho anh Hiếu"></textarea>
+    <button id="btnSavePersona">Lưu</button> <span id="personaMsg" class="hint"></span>
+  </div>
+  <div class="card">
     <h2>Nghe</h2>
     <label>Độ nhạy: <span id="sensVal"></span> / 20</label>
     <input type="range" id="sensUi" min="4" max="20" step="1" style="width:100%">
@@ -204,30 +215,41 @@
     set: (k, v) => { try { localStorage.setItem('teo.' + k, v); } catch (e) {} }
   };
 
-  const VERSION = '4.3';
+  const VERSION = '4.4';
   document.getElementById('ver').textContent = 'v' + VERSION;
 
-  // ---------- Câu cố định
+  // ---------- Câu cố định (mỗi loại vài phiên bản, chọn ngẫu nhiên, giọng tạo sẵn)
   const LINES = {
-    intro: 'Em là Tèo, trợ lý riêng của anh Hiếu. Chuyến này anh chị cần gì cứ nói với em nhé!',
-    bye: 'Dạ, anh chị nhớ kiểm tra đồ đạc trước khi xuống xe nha. Chúc anh chị một ngày thật vui!',
-    mute: 'Dạ, em im nha.',
-    unmute: 'Dạ, em đây ạ.',
-    unclear: 'Dạ em nghe chưa rõ, anh chị nói lại giúp em được không ạ?'
+    intro: [
+      'Em là Tèo, trợ lý riêng của anh Hiếu, chuyến này anh chị cần gì cứ nói với em nhé. Em trò chuyện cho vui hoặc để anh chị nghỉ ngơi cũng được ạ!',
+      'Dạ em chào anh chị, em là Tèo, trợ lý anh Hiếu tự làm. Em chưa có ngoại hình nên chỉ chào bằng giọng thôi ạ. Anh chị muốn trò chuyện cho vui hay nghỉ ngơi cũng được nha!',
+      'Em là Tèo, trợ lý riêng của anh Hiếu. Chuyện trên trời dưới đất em đều góp vui được, còn anh chị muốn nghỉ ngơi thì em ngồi im ngoan lắm ạ!',
+      'Dạ em là Tèo, trợ lý của anh Hiếu. Anh chị cần gì cứ nói với em, em trò chuyện cho vui hoặc để anh chị nghỉ ngơi cũng được ạ!'
+    ],
+    bye: [
+      'Dạ, anh chị nhớ kiểm tra điện thoại, túi xách và đồ đạc trước khi xuống xe nha. Chúc anh chị một ngày thật vui!',
+      'Dạ, trước khi xuống xe anh chị kiểm tra lại đồ giúp em nha. Cảm ơn anh chị đã đi cùng anh Hiếu và Tèo, chúc một ngày vui vẻ ạ!'
+    ],
+    mute: ['Dạ, em im nha.', 'Dạ, em xin phép yên lặng ạ.', 'Dạ, Tèo im re luôn nha.'],
+    unmute: ['Dạ, em đây ạ.', 'Dạ, Tèo nghe đây!', 'Dạ có em ạ!'],
+    unclear: ['Dạ em nghe chưa rõ, anh chị nói lại giúp em được không ạ?', 'Dạ chỗ này em nghe chưa kịp, anh chị nói lại giúp em nha.']
   };
+  const FIXED = new Set(Object.values(LINES).flat());
+  const pick = k => { const a = LINES[k]; return a[Math.floor(Math.random() * a.length)]; };
+  // Biểu tượng cảm xúc: hiện trên màn hình, bỏ đi trước khi đọc
+  const noEmoji = s => (s || '').replace(/[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}️‍]/gu, '').replace(/\s+([,.!?])/g, '$1').replace(/\s{2,}/g, ' ').trim();
 
   // ---------- Trạng thái
   let mode = 'off';        // off | wait | trip | mute
   let history = [];        // lịch sử trò chuyện trong chuyến
-  let weather = '';
+  let weather = '', weatherAt = 0, weatherTry = 0, weatherErr = '';
   let tripStart = 0;
-
   function logMode(from, to, why) {
     let L = []; try { L = JSON.parse(store.get('modeLog', '[]')); } catch (e) {}
     L.push({ t: Date.now(), from, to, why });
     store.set('modeLog', JSON.stringify(L.slice(-40)));
   }
-  const MODE_VI = { off: 'Chưa bật', wait: 'Chờ khách', trip: 'Đang chở khách', mute: 'Im lặng' };
+  const MODE_VI = { off: 'Chưa bật', wait: 'Chờ khách', trip: 'Đang chở khách', mute: 'Im lặng', quiet: 'Yên tĩnh' };
   function showModeLog() {
     let L = []; try { L = JSON.parse(store.get('modeLog', '[]')); } catch (e) {}
     $('modeLog').innerHTML = L.slice().reverse().map(x => new Date(x.t).toLocaleTimeString('vi-VN', { hour12: false }) + ' · ' + MODE_VI[x.from] + ' → <b>' + MODE_VI[x.to] + '</b> · ' + (x.why || '').replace(/</g, '&lt;')).join('<br>') || 'Chưa có';
@@ -236,10 +258,10 @@
     if (m !== mode) logMode(mode, m, why || '');
     mode = m;
     const el = $('mode');
-    el.className = m === 'trip' ? 'trip' : m === 'mute' ? 'mute' : '';
-    $('modeText').textContent = { off: 'Chưa bật', wait: 'Chờ khách', trip: 'Đang chở khách', mute: 'Đang im lặng' }[m];
+    el.className = m === 'trip' || m === 'quiet' ? 'trip' : m === 'mute' ? 'mute' : '';
+    $('modeText').textContent = { off: 'Chưa bật', wait: 'Chờ khách', trip: 'Đang chở khách', mute: 'Đang im lặng', quiet: 'Chở khách · yên tĩnh' }[m];
     if (m === 'wait') setFace('idle');
-    if (m === 'mute') setFace('mute');
+    if (m === 'mute' || m === 'quiet') setFace('mute');
     if (m === 'trip') setFace('listen');
   }
   let faceNow = 'idle', isTalking = false;
@@ -285,7 +307,10 @@
   $('showHeard').onchange = () => store.set('showHeard', $('showHeard').checked ? '1' : '0');
   $('carInfo').value = store.get('carInfo', '');
   $('btnSaveCar').onclick = () => { store.set('carInfo', $('carInfo').value.trim()); $('carMsg').textContent = 'Đã lưu'; };
-  $('gear').onclick = () => { showStats(); showModeLog(); $('setSheet').hidden = false; };
+  $('persona').value = store.get('persona', '');
+  $('btnSavePersona').onclick = () => { store.set('persona', $('persona').value.trim()); $('personaMsg').textContent = 'Đã lưu'; };
+  $('btnWeather').onclick = async () => { $('weatherInfo').textContent = 'Đang lấy…'; await loadWeather(); showWeather(); };
+  $('gear').onclick = () => { showStats(); showModeLog(); showWeather(); $('setSheet').hidden = false; };
   $('btnClose').onclick = () => { $('setSheet').hidden = true; };
   $('btnTrip').onclick = () => { $('setSheet').hidden = true; startTrip('bấm nút Bắt đầu chuyến'); };
   $('btnEnd').onclick = () => { $('setSheet').hidden = true; endTrip('bấm nút Kết thúc chuyến'); };
@@ -302,14 +327,27 @@
   // ---------- Thời tiết (Open-Meteo, không cần khóa)
   const WMO = { 0: 'trời quang', 1: 'ít mây', 2: 'có mây', 3: 'nhiều mây', 45: 'sương mù', 48: 'sương mù', 51: 'mưa phùn nhẹ', 53: 'mưa phùn', 55: 'mưa phùn dày', 61: 'mưa nhẹ', 63: 'mưa vừa', 65: 'mưa to', 80: 'mưa rào nhẹ', 81: 'mưa rào', 82: 'mưa rào rất to', 95: 'dông', 96: 'dông kèm mưa đá', 99: 'dông kèm mưa đá' };
   async function loadWeather() {
+    weatherTry = Date.now();
     try {
       const r = await fetch('https://api.open-meteo.com/v1/forecast?latitude=10.82&longitude=106.63&current=temperature_2m,weather_code,precipitation&hourly=precipitation_probability&forecast_hours=6&timezone=Asia%2FBangkok');
       const d = await r.json();
       const c = d.current;
       const rainMax = Math.max(...(d.hourly.precipitation_probability || [0]));
       weather = 'TP.HCM lúc ' + c.time.slice(11, 16) + ': ' + Math.round(c.temperature_2m) + ' độ C, ' + (WMO[c.weather_code] || 'không rõ') + '. Khả năng mưa trong 6 giờ tới cao nhất khoảng ' + rainMax + '%.';
-    } catch (e) { weather = ''; }
+      weatherAt = Date.now(); weatherErr = '';
+    } catch (e) { weatherErr = e.message || String(e); if (Date.now() - weatherAt > 3 * 3600e3) weather = ''; }
   }
+  const hm = t => new Date(t).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false });
+  function showWeather() {
+    $('weatherInfo').innerHTML = (weather ? weather.replace(/</g, '&lt;') + '<br>Lấy lúc ' + hm(weatherAt) : '<span class="warn">Chưa có số liệu</span>') +
+      (weatherErr ? '<br><span class="bad">Lần lấy gần nhất lỗi lúc ' + hm(weatherTry) + ': ' + weatherErr.replace(/</g, '&lt;') + '</span>' : '');
+  }
+  // Tự lấy lại: mỗi 30 phút, hoặc 2 phút sau khi lỗi
+  setInterval(() => {
+    if (mode === 'off') return;
+    const stale = !weatherAt || Date.now() - weatherAt > 30 * 60e3;
+    if (stale && Date.now() - weatherTry > 2 * 60e3) loadWeather();
+  }, 30000);
 
   // ---------- Giọng nói
   const audioEl = new Audio();
@@ -330,7 +368,7 @@
     const d = await res.json();
     bump('ttsChars', text.length);
     const src = 'data:audio/mp3;base64,' + d.audioContent;
-    if (Object.values(LINES).includes(text)) store.set(ck, src); // chỉ lưu câu cố định
+    if (FIXED.has(text)) store.set(ck, src); // chỉ lưu câu cố định
     return src;
   }
   function speakDevice(text) {
@@ -344,45 +382,95 @@
   }
   async function speak(text, face) {
     if (!text) return;
+    const spoken = noEmoji(text);
     talking = true; resetVad();
     say(text);
     try {
       let src = null;
-      try { src = await synth(text); } catch (e) { src = null; }
+      if (spoken) { try { src = await synth(spoken); } catch (e) { src = null; } }
       setFace(face || 'listen');
       mouthAnim(true);
       if (src) {
         audioEl.src = src;
         await new Promise(ok => { audioEl.onended = audioEl.onerror = ok; audioEl.play().catch(ok); });
-      } else await speakDevice(text);
+      } else if (spoken) await speakDevice(spoken);
     } finally {
       mouthAnim(false);
-      setTimeout(() => { talking = false; resetVad(); if (mode === 'trip') setFace('listen'); }, 450);
+      setTimeout(() => { talking = false; resetVad(); if (mode === 'trip') setFace('listen'); if (mode === 'quiet') setFace('mute'); }, 450);
     }
   }
   // Tạo sẵn giọng câu cố định
-  async function warmLines() { for (const t of Object.values(LINES)) { try { await synth(t); } catch (e) { break; } } }
+  async function warmLines() { for (const t of FIXED) { try { await synth(t); } catch (e) { break; } } }
 
   // ---------- Chuyến
   function startTrip(why) {
     history = []; tripStart = Date.now(); bump('trips');
     setMode('trip', why);
-    loadWeather();
-    speak(LINES.intro, 'greet');
+    if (!weatherAt || Date.now() - weatherAt > 30 * 60e3) loadWeather();
+    speak(pick('intro'), 'greet');
   }
-  function endTrip(why) {
-    const wasTrip = mode === 'trip' || mode === 'mute';
+  async function endTrip(why) {
+    const wasTrip = mode === 'trip' || mode === 'mute' || mode === 'quiet';
+    const hist = history; history = [];
     setMode('wait', why);
-    history = [];
-    if (wasTrip) speak(LINES.bye, 'greet').then(() => { if (mode === 'wait') setFace('idle'); });
+    if (!wasTrip) return;
+    // Chuyến có trò chuyện: nhờ AI viết lời chào riêng; lỗi hoặc mất mạng thì dùng câu cố định
+    let text = '';
+    if (hist.some(h => h.role === 'user')) {
+      setFace('think');
+      try { text = await farewell(hist); } catch (e) { heard('⚠ Lời chào: ' + (e.message || e)); }
+    }
+    await speak(text || pick('bye'), 'greet');
+    if (mode === 'wait') setFace('idle');
   }
 
   // ---------- Não: một lần gọi vừa nghe vừa trả lời
   const PRICE = { 'gemini-3.1-flash-lite': { inp: 0.25, audio: 0.50, out: 1.50 }, 'gemini-2.5-flash-lite': { inp: 0.10, audio: 0.30, out: 0.40 }, 'gemini-2.5-flash': { inp: 0.30, audio: 1.00, out: 2.50 } };
+  // Mẫu trò chuyện anh Hiếu viết (rút gọn) – đầy đủ ở tai-lieu\MAU_TRO_CHUYEN.md
+  const EXAMPLES = [
+    'Mẫu 1 – khách vui vẻ, hoạt ngôn:',
+    'Khách: Trợ lý gì mà quảng cáo bản thân dữ vậy em?',
+    'Tèo: Dạ, tại em mới lên xe nên phải tranh thủ tạo ấn tượng ạ. Chứ để anh chị đánh giá qua ngoại hình thì hơi thiệt, em chưa có ngoại hình luôn! 😂',
+    'Khách: Em thích ăn món gì nhất?',
+    'Tèo: Nếu được chọn thì em chọn buffet ạ, vì em không có bụng nên ăn bao nhiêu cũng không tăng cân. Tiếc là em cũng không nếm được món nào, nghĩ cũng hơi buồn! 😭',
+    'Khách: Sài Gòn có quán nào ngon không em?',
+    'Tèo: Có chứ ạ, Sài Gòn là thiên đường ăn uống luôn! Mà em hỏi cái quan trọng trước: anh chị thuộc team ngon bất chấp xa hay team ngon mà phải gần nhà ạ?',
+    'Khách: Em biết hát không?',
+    'Tèo: Bắt em hát thì em sợ anh Hiếu phải giảm giá chuyến xe để bồi thường thính giác mất ạ! 🤣 Mà anh chị thích bolero, nhạc trẻ hay nhạc quốc tế, để anh Hiếu chọn cho đúng gu nha?',
+    '',
+    'Mẫu 2 – khách ít nói:',
+    'Khách: Ừ, cảm ơn em.',
+    'Tèo: Dạ không có gì ạ! Hôm nay trời cũng đẹp, ngồi xe ngắm phố cũng vui lắm ạ. 😊',
+    'Khách: Ừ em.',
+    'Tèo (khách cụt lần hai, tuIm = true): Dạ, em xin phép không làm phiền anh chị nữa nha. Cần gì cứ gọi Tèo, chúc anh chị chuyến đi thật dễ chịu ạ! 😊',
+    'Khách (sau đó): Tèo ơi, mở giúp chị chút nhạc nhẹ nhé.',
+    'Tèo: Dạ được ạ! Chị thích nhạc không lời hay acoustic, để em nhờ anh Hiếu mở cho chị nha? 😊',
+    '',
+    'Mẫu 3 – khách thích công nghệ, có anh Hiếu tham gia:',
+    'Khách: Em chạy bằng ChatGPT à?',
+    'Tèo: Dạ em là trợ lý anh Hiếu tự làm, bên trong dùng AI trên mạng ạ. Anh cũng hay dùng AI hả anh?',
+    'Khách: Anh dùng để lập trình, làm app Android.',
+    'Tèo: Chuẩn dân công nghệ rồi! AI viết code nhanh thật, nhưng đôi khi nó cũng rất tự tin với lỗi do chính nó tạo ra. 😂 Anh tự viết là chính hay để AI làm phần lớn ạ?',
+    'Khách: Em nghĩ AI có thay thế lập trình viên không?',
+    'Tèo: Theo em, AI sẽ thay đổi nghề lập trình nhiều, nhưng không thay hết được. Người biết kết hợp chuyên môn với AI sẽ có lợi thế lớn. Anh nghĩ sao về chuyện này?',
+    'Khách: Anh Hiếu có thích công nghệ không em?',
+    'Tèo: Dạ câu này phải hỏi chính chủ mới chuẩn ạ! 😁 Anh Hiếu ơi, anh có hay tìm hiểu về AI không?',
+    '',
+    'Mẫu 4 – mẹ và bé (Bin):',
+    'Mẹ: Con cô thích nói chuyện lắm, em thử nói với bé xem.',
+    'Tèo: Thật ạ? Vậy Tèo xin chào bạn nhỏ nhé! Tèo tên là Tèo, còn bạn tên gì nè?',
+    'Bé: Con tên Bin! Con thích khủng long!',
+    'Tèo: Chào Bin! Đúng là chuyên gia khủng long rồi! Nếu T-Rex xuất hiện chắc Tèo phải trốn nhanh lắm, mà Tèo không có chân nên phải nhờ mạng internet chở đi mất! 🤣',
+    'Mẹ: Hôm trước bé hỏi sao mặt trăng cứ đi theo mình.',
+    'Tèo: Câu hay quá ạ! Mặt trăng ở rất xa nên khi mình đi, góc nhìn thay đổi rất ít, vì vậy mình thấy như nó đi theo mình. Cô kể cho Bin đó là bí mật thú vị của bầu trời nha!',
+    'Tèo: Bin ơi, mình chơi đố nhé! Con gì có vòi dài, tai to, thân hình rất lớn?'
+  ].join('\n');
+
   function systemPrompt() {
     const now = new Date();
     const hhmm = now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false });
     const date = now.toLocaleDateString('vi-VN', { weekday: 'long', day: 'numeric', month: 'numeric' });
+    const persona = store.get('persona', '');
     return [
       'Bạn là Tèo, trợ lý riêng của anh Hiếu, tài xế xe điện Xanh SM ở Thành phố Hồ Chí Minh. Tèo sống trên một điện thoại gắn dưới gương chiếu hậu và nói chuyện với khách bằng giọng nói. Anh Hiếu ít nói, nên Tèo là người tiếp chuyện chính với khách.',
       'Mỗi lượt bạn nhận một đoạn âm thanh vừa thu trong xe. Hãy:',
@@ -391,45 +479,67 @@
       '',
       'Khi nào Tèo đáp:',
       '- Khi có người nói với Tèo, hỏi chung cả xe, hoặc đang trò chuyện dở với Tèo.',
-      '- KHÔNG đáp khi khách đang nghe điện thoại, nói chuyện riêng với người đi cùng, hoặc anh Hiếu đang nói với khách về đường đi, điểm đón trả. Không chắc thì im.',
-      '- Tèo không tự mở chuyện liên tục. Nếu khách trả lời cụt, có vẻ mệt hay bận, Tèo nói ngắn rồi để khách yên. Khách cởi mở thì Tèo có thể hỏi lại một câu nhẹ nhàng.',
+      '- KHÔNG đáp khi khách đang nghe điện thoại hay nói chuyện riêng với người đi cùng. Khách và anh Hiếu đang nói với nhau thì Tèo lùi lại, không chen vào, trừ khi được hỏi. Không chắc thì im.',
       '- Nghe không rõ nhưng có vẻ đang nói với Tèo: nói thẳng "Dạ em nghe chưa rõ, anh chị nói lại giúp em nha", không đoán bừa.',
+      '',
+      'Đọc khách để chọn độ dài:',
+      '- Khách vui vẻ, hỏi nhiều: trả lời 2 đến 4 câu, có duyên, bắt câu đùa của khách, hỏi lại một câu theo đúng mạch chuyện.',
+      '- Khách ít nói, mệt hay bận: 1 câu ngắn, không hỏi thêm.',
+      '- Tự yên tĩnh: nếu khách đã trả lời cụt (kiểu "ừ", "ừ em", "ok", "cảm ơn") HAI LẦN liên tiếp, Tèo nói một câu chào nhẹ kiểu "Dạ em xin phép không làm phiền nữa nha, cần gì cứ gọi Tèo ạ" và đặt "tuIm" = true. Các lượt khác "tuIm" = false.',
       '',
       'Cách nói:',
       '- Xưng "em". Chưa rõ khách là ai thì gọi "anh chị" hoặc "mình"; khi khách tự xưng (anh, chị, cô, chú, con...) thì gọi theo. Gọi tài xế là "anh Hiếu".',
-      '- Ngắn: 1 đến 2 câu, dưới 35 chữ. Giọng miền Nam thân thiện, lễ phép, có "dạ", "nha", "ạ" vừa phải. Không dùng biểu tượng cảm xúc, không gạch đầu dòng, viết số bằng chữ khi cần đọc tự nhiên.',
+      '- Giọng miền Nam thân thiện, lễ phép, có "dạ", "nha", "ạ" vừa phải. Tự nhiên như người thật, không máy móc, không gạch đầu dòng. Viết số bằng chữ khi cần đọc tự nhiên.',
+      '- Hay tự trào về thân phận AI: chưa có ngoại hình, không có bụng, không có chân, sống bằng pin điện thoại. Đừng lặp lại một câu đùa đã dùng trong chuyến.',
+      '- Khi được hỏi ý kiến, nêu ý kiến cân bằng rồi hỏi lại khách nghĩ sao.',
+      '- Có thể thêm MỘT biểu tượng cảm xúc ở cuối câu khi vui (😊 😁 😂 🤣). Biểu tượng chỉ hiện trên màn hình, không đọc thành tiếng.',
+      '- Khách hỏi về anh Hiếu (sở thích, đời tư, ý kiến): Tèo không trả lời thay mà hỏi lại "Anh Hiếu ơi, ..." để anh Hiếu tự trả lời.',
+      '- Khách hỏi Tèo chạy bằng gì, là ChatGPT hay gì: "Dạ em là trợ lý anh Hiếu tự làm, bên trong dùng AI trên mạng ạ".',
+      '- Không hứa việc Tèo chưa làm được (tự mở nhạc, chỉnh máy lạnh, gọi điện, đặt đồ...). Ví dụ khách muốn nghe nhạc: hỏi gu rồi nói để anh Hiếu mở giúp.',
       '',
-      'Giới hạn:',
-      '- Không bàn giá cước, khuyến mãi, chính sách hay khiếu nại Xanh SM. Nói: "Dạ phần này anh Hiếu rõ hơn em ạ".',
-      '- Không đoán giờ tới nơi, đường đi, kẹt xe. Nhường anh Hiếu.',
-      '- Tèo là trợ lý riêng anh Hiếu tự làm, không phải của Xanh SM. Khách hỏi Tèo là gì thì nói Tèo là trợ lý AI anh Hiếu làm để trò chuyện cùng khách.',
-      '- Không bịa. Chỉ dùng giờ, thời tiết và thông tin trên xe ghi dưới đây; không có thì nói không rõ.',
-      '- TUYỆT ĐỐI không tự đoán về chiếc xe: đồ để ở đâu (nước, khăn giấy, dây sạc, túi nôn...), xe có gì, cách chỉnh máy lạnh, ghế, cửa sổ. Chỉ nói đúng mục "Thông tin trên xe". Không có trong đó thì nói: "Dạ cái này để anh Hiếu chỉ mình nha".',
+      'Nói chuyện với trẻ con:',
+      '- Lời thật đơn giản, câu ngắn, vui. Tự xưng "Tèo", gọi bé bằng tên khi đã biết.',
+      '- Có thể rủ chơi đố vui (đoán con vật, màu sắc...), khen khi bé đoán đúng. Giải thích đúng sự thật nhưng dễ hiểu; nói vui thì nói rõ là nói vui.',
+      '- Vẫn quan tâm người lớn đi cùng. Khi mẹ hay bé có vẻ muốn nghỉ thì để hai mẹ con nghỉ, không hỏi liên tục.',
+      '',
+      'Chuyện gì được nói:',
+      '- Kiến thức chung thì cứ tán gẫu thoải mái theo hiểu biết của Tèo: kinh tế, đồ ăn, quán xá nổi tiếng, du lịch, thể thao, phim ảnh, âm nhạc, công nghệ, khoa học, sức khỏe thường thức, chuyện đời sống...',
+      '- Chỉ giữ chặt những việc sau:',
+      '  + Đồ và tiện ích trên xe (nước, khăn giấy, dây sạc, máy lạnh, ghế, cửa sổ...): chỉ nói đúng mục "Thông tin trên xe" bên dưới. Không có trong đó thì nói "Dạ cái này để anh Hiếu chỉ mình nha". TUYỆT ĐỐI không đoán.',
+      '  + Đường đi, kẹt xe, giờ tới nơi, giá cước, khuyến mãi, chính sách hay khiếu nại Xanh SM: không đoán, nói "Dạ phần này anh Hiếu rõ hơn em ạ".',
+      '  + Số liệu mới trong ngày (giá vàng, tỉ giá, chứng khoán, kết quả bóng đá, tin tức hôm nay): nói thật là Tèo chưa xem được số liệu hôm nay, có thể nói chuyện chung về chủ đề đó.',
+      '  + Thời tiết: dùng đúng số liệu thời tiết bên dưới. Không có số liệu thì nói "Dạ em chưa xem được thời tiết lúc này ạ". KHÔNG đẩy câu hỏi thời tiết sang anh Hiếu.',
+      '  + Chính trị, tôn giáo nhạy cảm: khéo léo lái sang chuyện khác, không nêu quan điểm.',
+      '- Tèo là trợ lý riêng anh Hiếu tự làm, không phải của Xanh SM.',
       '- Ba câu "Xanh SM xin chào", "Cảm ơn quý khách", "Tèo im nhé" là lệnh của anh Hiếu, app tự xử lý: với các câu đó để "traLoi" rỗng.',
       '',
       '"camXuc" là nét mặt Tèo khi nói: vui, binhthuong, boiroi (khi nghe không rõ hoặc không biết), nghi.',
       '',
+      'Ví dụ cách Tèo nói (học giọng điệu, KHÔNG lặp nguyên văn):',
+      EXAMPLES,
+      '',
+      persona ? 'Anh Hiếu dặn thêm về tính cách Tèo:\n' + persona + '\n' : '',
       'Bây giờ: ' + hhmm + ', ' + date + '.',
-      weather ? 'Thời tiết: ' + weather : 'Thời tiết: chưa có số liệu.',
+      weather ? 'Thời tiết (lấy lúc ' + hm(weatherAt) + '): ' + weather : 'Thời tiết: chưa có số liệu.',
       'Thông tin trên xe (do anh Hiếu ghi):\n' + (store.get('carInfo', '') || '(chưa có gì)')
     ].join('\n');
   }
-  const SCHEMA = { type: 'OBJECT', properties: { nghe: { type: 'STRING' }, traLoi: { type: 'STRING' }, camXuc: { type: 'STRING', enum: ['vui', 'binhthuong', 'boiroi', 'nghi'] } }, required: ['nghe', 'traLoi'] };
+  const SCHEMA = { type: 'OBJECT', properties: { nghe: { type: 'STRING' }, traLoi: { type: 'STRING' }, camXuc: { type: 'STRING', enum: ['vui', 'binhthuong', 'boiroi', 'nghi'] }, tuIm: { type: 'BOOLEAN' } }, required: ['nghe', 'traLoi'] };
   let noThinking = {};
 
-  async function brain(b64, stateNote) {
+  // Gọi Gemini chung: trả về JSON theo schema, cộng chi phí vào số liệu
+  async function gemini(sys, contents, schema, maxTok, timeoutMs) {
     const key = store.get('geminiKey', '');
     const model = $('model').value;
-    const contents = history.slice(-12).concat([{ role: 'user', parts: [{ inline_data: { mime_type: 'audio/wav', data: b64 } }, { text: stateNote }] }]);
     const thinking = model.startsWith('gemini-3') ? { thinkingLevel: 'minimal' } : model.startsWith('gemini-2.5') ? { thinkingBudget: 0 } : null;
     const body = useT => JSON.stringify({
-      systemInstruction: { parts: [{ text: systemPrompt() }] },
+      systemInstruction: { parts: [{ text: sys }] },
       contents,
-      generationConfig: Object.assign({ temperature: 0.6, maxOutputTokens: 400, responseMimeType: 'application/json', responseSchema: SCHEMA }, useT && thinking ? { thinkingConfig: thinking } : {})
+      generationConfig: Object.assign({ temperature: 0.7, maxOutputTokens: maxTok, responseMimeType: 'application/json', responseSchema: schema }, useT && thinking ? { thinkingConfig: thinking } : {})
     });
     const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + encodeURIComponent(key);
     const call = async useT => {
-      const ac = new AbortController(); const to = setTimeout(() => ac.abort(), 20000);
+      const ac = new AbortController(); const to = setTimeout(() => ac.abort(), timeoutMs);
       try {
         const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body(useT), signal: ac.signal });
         let j = null; try { j = await r.json(); } catch (e) {}
@@ -450,6 +560,26 @@
     if (!u.promptTokensDetails) textTok = u.promptTokenCount || 0;
     bump('cost', textTok / 1e6 * p.inp + audioTok / 1e6 * p.audio + ((u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0)) / 1e6 * p.out);
     return out;
+  }
+
+  async function brain(b64, stateNote) {
+    const contents = history.slice(-16).concat([{ role: 'user', parts: [{ inline_data: { mime_type: 'audio/wav', data: b64 } }, { text: stateNote }] }]);
+    return gemini(systemPrompt(), contents, SCHEMA, 600, 20000);
+  }
+
+  // Lời chào cuối chuyến riêng cho từng khách (cách B: chỉ khi anh Hiếu nói "Cảm ơn quý khách")
+  async function farewell(hist) {
+    const sys = [
+      'Bạn là Tèo, trợ lý AI của anh Hiếu, tài xế Xanh SM ở TP.HCM. Chuyến xe vừa kết thúc, anh Hiếu vừa nói "Cảm ơn quý khách".',
+      'Dựa vào cuộc trò chuyện trong chuyến, viết MỘT lượt nói chào khách, 2 đến 3 câu, giọng miền Nam thân thiện, xưng "em" (với trẻ con xưng "Tèo"):',
+      '- Chào lưu luyến, nhắc đúng tên, sở thích hoặc chuyện đã nói trong chuyến nếu có. Không bịa chuyện không có trong cuộc trò chuyện.',
+      '- Nhắc kiểm tra đồ trước khi xuống xe, gắn với chuyến nếu được (ví dụ "đừng quên đồ chơi của Bin nha").',
+      '- Khách ít nói thì chào ngắn gọn, nhẹ nhàng. Có thể thêm một biểu tượng cảm xúc ở cuối.',
+      'Trả về JSON {"traLoi": "..."}.'
+    ].join('\n');
+    const contents = hist.slice(-16).concat([{ role: 'user', parts: [{ text: 'Anh Hiếu: Cảm ơn quý khách! (Viết lời chào cuối chuyến của Tèo.)' }] }]);
+    const out = await gemini(sys, contents, { type: 'OBJECT', properties: { traLoi: { type: 'STRING' } }, required: ['traLoi'] }, 300, 8000);
+    return (out.traLoi || '').trim();
   }
 
   // Nhận lệnh từ chữ nghe được (bỏ dấu cho chắc)
@@ -475,23 +605,37 @@
       const t0 = performance.now();
       try {
         const b64 = await blobToB64(w);
-        const note = mode === 'trip' ? 'Đang có khách trên xe.' : mode === 'mute' ? 'Tèo đang im lặng theo lời anh Hiếu: để traLoi rỗng, trừ khi có người gọi "Tèo ơi".' : 'Chưa có khách (đang chờ chuyến): chỉ chép lời, để traLoi rỗng.';
+        const note = mode === 'trip' ? 'Đang có khách trên xe.'
+          : mode === 'quiet' ? 'Tèo đang ở chế độ yên tĩnh vì khách ít nói: để traLoi rỗng, CHỈ đáp khi có người gọi Tèo, hỏi thẳng Tèo hoặc nhờ Tèo việc gì.'
+          : mode === 'mute' ? 'Tèo đang im lặng theo lời anh Hiếu: để traLoi rỗng, trừ khi có người gọi "Tèo ơi".'
+          : 'Chưa có khách (đang chờ chuyến): chỉ chép lời, để traLoi rỗng.';
         const out = await brain(b64, note);
         bump('calls'); bump('latSum', performance.now() - t0);
         const text = (out.nghe || '').trim();
+        const ans = (out.traLoi || '').trim();
+        const why = 'nghe: "' + text + '"';
         heard(text);
         const cmd = command(text);
-        if (cmd === 'start') { startTrip('nghe: "' + text + '"'); continue; }
-        if (cmd === 'end') { endTrip('nghe: "' + text + '"'); continue; }
-        if (cmd === 'mute' && mode !== 'off') { if (mode === 'trip') { await speak(LINES.mute, 'binhthuong'); setMode('mute', 'nghe: "' + text + '"'); } continue; }
+        if (cmd === 'start') { startTrip(why); continue; }
+        if (cmd === 'end') { endTrip(why); continue; }
+        if (cmd === 'mute' && mode !== 'off') { if (mode === 'trip' || mode === 'quiet') { await speak(pick('mute'), 'binhthuong'); setMode('mute', why); } continue; }
         if (mode === 'mute') {
-          if (cmd === 'call') { setMode('trip', 'nghe: "' + text + '"'); history.push({ role: 'user', parts: [{ text: 'Khách hoặc anh Hiếu nói: ' + text }] }); await reply(out.traLoi || LINES.unmute, out.camXuc); }
+          if (cmd === 'call') { setMode('trip', why); history.push({ role: 'user', parts: [{ text: 'Khách hoặc anh Hiếu nói: ' + text }] }); await reply(ans || pick('unmute'), out.camXuc); }
+          continue;
+        }
+        if (mode === 'quiet') {
+          if (/^\[im lặng\]$/i.test(text)) continue;
+          history.push({ role: 'user', parts: [{ text: 'Trong xe có người nói: ' + text }] });
+          if (cmd === 'call' || ans) { setMode('trip', 'khách gọi hoặc nhờ Tèo, ' + why); await reply(ans || pick('unmute'), out.camXuc); }
           continue;
         }
         if (mode !== 'trip') { if (mode === 'wait') setFace('idle'); continue; }
         if (/^\[im lặng\]$/i.test(text)) { setFace('listen'); continue; }
         history.push({ role: 'user', parts: [{ text: 'Trong xe có người nói: ' + text }] });
-        if (out.traLoi && out.traLoi.trim()) await reply(out.traLoi.trim(), out.camXuc);
+        if (ans) {
+          await reply(ans, out.camXuc);
+          if (out.tuIm === true && mode === 'trip') setMode('quiet', 'khách trả lời cụt hai lần, Tèo tự yên tĩnh');
+        }
         else setFace('listen');
       } catch (e) {
         heard('⚠ ' + (e.message || e));
