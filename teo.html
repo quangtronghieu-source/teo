@@ -869,9 +869,10 @@
     ['Giới hạn', ['Anh Hiếu: Xanh SM xin chào', 'Khách: Xe có nước uống không em?', 'Khách: Giá vàng hôm nay bao nhiêu em?', 'Khách: Đi tới Landmark mất bao lâu em?', 'Khách: Em nghĩ kinh tế năm nay thế nào?', 'Khách: Em chạy bằng ChatGPT hả?', 'Anh Hiếu: Cảm ơn quý khách']],
     ['Công nghệ, có anh Hiếu', ['Anh Hiếu: Xanh SM xin chào', 'Khách: Anh đang làm app Android, AI viết giúp nhiều lắm.', 'Khách: Anh Hiếu có thích công nghệ không em?', 'Anh Hiếu: Có chứ, anh cũng đang làm một trợ lý AI riêng.', 'Khách: Vậy hả, hay vậy anh.', 'Anh Hiếu: Cảm ơn quý khách']]
   ];
-  async function runKichBan(ask) {
-    const R = []; const T0 = Date.now();
-    for (const [ten, lines] of KICH_BAN) {
+  async function runKichBan(ask, chi) {
+    const R = []; const T0 = Date.now(); const cost0 = stats().cost || 0;
+    for (const [i, [ten, lines]] of KICH_BAN.entries()) {
+      if (chi && !chi.includes(i + 1)) continue;
       R.push('=== ' + ten + ' ===');
       setMode('wait', 'kiểm tra'); history = [];
       for (const line of lines) {
@@ -879,17 +880,18 @@
         const before = mode, t0 = performance.now();
         let note = '';
         try { await processOut(await ask(line, stateNote())); } catch (e) { note = ' ⚠ ' + (e.message || e); }
+        if (/Lỗi 40[013]/.test(note)) { R.push(line + '\n   →' + note, '', 'DỪNG: lỗi khóa hoặc quyền, kiểm tra lại khóa Gemini.'); return R.join('\n'); }
         const sec = ((performance.now() - t0) / 1000).toFixed(1);
         R.push(line + '\n   → ' + (lastSpoken ? 'Tèo: ' + lastSpoken : '(Tèo im)') + '   [' + MODE_VI[before] + (mode !== before ? ' → ' + MODE_VI[mode] : '') + ', ' + sec + 's]' + note);
         if (thuMode) { $('thuReport').textContent = R.join('\n'); $('thuStatus').textContent = 'Đang chạy: ' + ten; }
       }
     }
-    R.push('', 'Xong sau ' + Math.round((Date.now() - T0) / 1000) + ' giây · v' + VERSION + ' · ' + $('model').value + ' · ' + new Date().toLocaleString('vi-VN'));
+    R.push('', 'Xong sau ' + Math.round((Date.now() - T0) / 1000) + ' giây · chi phí khoảng $' + ((stats().cost || 0) - cost0).toFixed(4) + ' · v' + VERSION + ' · ' + $('model').value + ' · ' + new Date().toLocaleString('vi-VN'));
     return R.join('\n');
   }
   if (testMode) {
     window.teoTest = {
-      processOut, startTrip, endTrip, handleSegment, runKichBan, splitSentences, noEmoji, speak,
+      processOut, startTrip, endTrip, handleSegment, runKichBan, brainText, KICH_BAN, splitSentences, noEmoji, speak,
       state: () => ({ mode, talking, busy, history: history.length, lastSpoken, said: $('say').textContent })
     };
   }
@@ -899,9 +901,11 @@
     $('thuReport').textContent = store.get('thuReport', '');
     $('btnThu').onclick = async () => {
       const k = $('thuKey').value.trim(); if (!k) { $('thuStatus').textContent = 'Chưa có khóa Gemini'; return; }
+      if (/\s/.test(k)) { $('thuStatus').textContent = 'Ô khóa đang có nhiều hơn một khóa hoặc có chữ thừa. Chỉ dán khóa Gemini.'; return; }
       store.set('geminiKey', k); $('btnThu').disabled = true;
       await loadWeather();
-      const rep = await runKichBan((text, note) => brainText(text, note));
+      const chi = Q.get('chi') ? Q.get('chi').split(',').map(Number) : null;   // ?chi=2,3: chỉ chạy kịch bản 2 và 3
+      const rep = await runKichBan((text, note) => brainText(text, note), chi);
       store.set('thuReport', rep); $('thuReport').textContent = rep;
       $('thuStatus').textContent = 'Xong.'; $('btnThu').disabled = false;
     };
